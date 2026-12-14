@@ -136,9 +136,24 @@ export default class PlayerManager {
 		this.players.delete(playerId);
 
 		// Verbindungen, die nie einem Raum beigetreten sind, haben niemanden zu benachrichtigen
-		if (gameRoomCode) {
+		if (!gameRoomCode) {
+			return;
+		}
+
+		if ((this.rooms.get(gameRoomCode) ?? []).length == 0) {
+			this.closeRoom(gameRoomCode);
+		} else {
 			this.historyManager.SendAndSaveToHistory(gameRoomCode, 'PLAYER_LEFT', playerId);
 		}
+	}
+
+	/// Ohne Teilnehmer wird der Raum nie mehr gebraucht. Vorher blieben die Daten jedes
+	/// Raums bis zum Neustart des Servers im Speicher.
+	private closeRoom(roomCode: GameCode): void {
+		this.rooms.delete(roomCode);
+		this.gameMasters.delete(roomCode);
+		this.eventBus.emit('ROOM-CLOSED', { room: roomCode });
+		console.log('Raum geschlossen:', roomCode);
 	}
 
 	public fold(playerId: PlayerId): void {
@@ -159,9 +174,12 @@ export default class PlayerManager {
 
 	/// Meldet dem Gamemaster, ob ein Spieler gerade auf der Spielseite ist
 	public reportVisibility(playerId: PlayerId, visible: boolean): void {
-		this.server
-			.to('game-master-' + this.getRoomCodeByPlayerId(playerId))
-			.emit('REPORT_VISIBILITY_CHANGED', playerId, visible);
+		const roomCode = this.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
+
+		this.server.to('game-master-' + roomCode).emit('REPORT_VISIBILITY_CHANGED', playerId, visible);
 	}
 
 	/// Ein Raum existiert, sobald ein Gamemaster ihn eröffnet hat
@@ -198,14 +216,13 @@ export default class PlayerManager {
 		return Array.from(this.rooms.values()).some((playerIds) => playerIds.includes(playerId));
 	}
 
-	public getRoomCodeByPlayerId(playerId: PlayerId): GameCode {
+	public getRoomCodeByPlayerId(playerId: PlayerId): GameCode | undefined {
 		for (const [roomCode, playerIds] of this.rooms.entries()) {
 			if (playerIds.includes(playerId)) {
 				return roomCode;
 			}
 		}
-		console.error('Player not found in any room, room "NO_ROOM" returned');
-		return 'NO_ROOM' as GameCode;
+		return undefined;
 	}
 
 	private comparePlayerFn(player1: Player, player2: Player): number {

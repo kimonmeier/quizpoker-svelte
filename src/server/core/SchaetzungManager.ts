@@ -43,12 +43,21 @@ export default class SchaetzungManager {
 		this.eventBus.on('NEXT-QUESTION', ({ room }) => this.schaetzungen.set(room, new Map()));
 	}
 
+	public deleteRoom(roomCode: GameCode): void {
+		this.schaetzungen.delete(roomCode);
+		this.correctAnswer.delete(roomCode);
+		this.currentPhase.delete(roomCode);
+	}
+
 	public setAnswer(roomCode: GameCode, answer: string): void {
 		this.correctAnswer.set(roomCode, NumberUtils.parseAnswer(answer));
 	}
 
 	public schaetzungAbgeben(playerId: PlayerId, schaetzung: number): void {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
 
 		if (typeof schaetzung !== 'number' || !Number.isFinite(schaetzung)) {
 			console.log('Ungültige Schätzung ignoriert:', schaetzung, playerId);

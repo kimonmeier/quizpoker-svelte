@@ -29,6 +29,10 @@ export default class BetManager {
 		);
 	}
 
+	public deleteRoom(roomCode: GameCode): void {
+		this.bets.delete(roomCode);
+	}
+
 	/// Der Gamemaster setzt den Gesamteinsatz eines Spielers direkt
 	public setBet(roomCode: GameCode, playerId: PlayerId, totalBet: number): void {
 		this.addBet(roomCode, { player_id: playerId, bet: totalBet - this.getBetValues(playerId) });
@@ -36,25 +40,34 @@ export default class BetManager {
 
 	public fold(playerId: PlayerId): void {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
 
-		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.FOLDED);
+		this.historyManager.SendToRoom(roomCode, 'SHOW_TOAST', playerId, MemberAction.FOLDED);
 	}
 
 	public check(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
 
 		if (betValues < this.getHighestBet(roomCode)) {
 			this.call(playerId);
 			return;
 		}
 
-		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.CHECK);
+		this.historyManager.SendToRoom(roomCode, 'SHOW_TOAST', playerId, MemberAction.CHECK);
 	}
 
 	public call(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
 
 		// Gecallt wird immer auf den höchsten Einsatz im Raum, nicht auf den Einsatz des
 		// letzten Spielers. Sonst callen alle nach einem kleineren All-in zu wenig.
@@ -65,23 +78,20 @@ export default class BetManager {
 		this.addBet(roomCode, bet);
 
 		// addBet kürzt den Einsatz bei zu wenig Chips (All-in), daher bet.bet anzeigen
-		this.historyManager.SendAndSaveToHistory(
-			roomCode,
-			'SHOW_TOAST',
-			playerId,
-			MemberAction.CALL,
-			bet.bet
-		);
+		this.historyManager.SendToRoom(roomCode, 'SHOW_TOAST', playerId, MemberAction.CALL, bet.bet);
 	}
 
 	public raise(playerId: PlayerId, valueRaisedTo: number): void {
 		const betValues = this.getBetValues(playerId);
 		const valueRaised = valueRaisedTo - betValues;
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			return;
+		}
 
 		this.addBet(roomCode, { player_id: playerId, bet: valueRaised });
 
-		this.historyManager.SendAndSaveToHistory(
+		this.historyManager.SendToRoom(
 			roomCode,
 			'SHOW_TOAST',
 			playerId,
@@ -101,7 +111,7 @@ export default class BetManager {
 
 	public getBetValues(userId: PlayerId): number {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(userId);
-		const bets = this.bets.get(roomCode);
+		const bets = roomCode ? this.bets.get(roomCode) : undefined;
 		if (!bets) {
 			return 0;
 		}

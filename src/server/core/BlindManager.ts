@@ -31,6 +31,10 @@ export class BlindManager {
 		this.eventBus.on('PLAYER-WON-ROUND', ({ room }) => this.suggestNextBlinds(room));
 	}
 
+	public deleteRoom(room: GameCode): void {
+		this.blinds.delete(room);
+	}
+
 	/// Der Big Blind der aktuellen Frage, 0 vor der ersten Frage
 	public getBigBlind(room: GameCode): number {
 		return this.blinds.get(room)?.amount ?? 0;

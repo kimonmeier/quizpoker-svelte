@@ -33,6 +33,8 @@ export class App {
 	}
 
 	private client!: AppSocket;
+	/// Während der Server die History nachspielt, keine Sounds abspielen
+	private replayingHistory = false;
 
 	private constructor() {
 		App.instance = this;
@@ -107,7 +109,8 @@ export class App {
 			.on('SET_STREAMER_NAME', (name) => {
 				streamerName.set(name);
 			})
-			.on('NEXT_BLINDS', (playerId, amount) => this.nextBlinds(playerId, amount));
+			.on('NEXT_BLINDS', (playerId, amount) => this.nextBlinds(playerId, amount))
+			.on('HISTORY_REPLAY', (replaying) => this.historyReplay(replaying));
 
 		socket.io.on('reconnect', (attempt) =>
 			console.log(`Attempt to reconnect for the ${attempt} time!`)
@@ -150,6 +153,20 @@ export class App {
 		minimumBet.set(minimumBets);
 	}
 
+	private historyReplay(replaying: boolean): void {
+		this.replayingHistory = replaying;
+
+		// Nach dem Nachspielen die Musik passend zur aktuellen Phase starten
+		if (!replaying) {
+			const phase = get(gameStateStore).currentPhase;
+			if (phase == FragenPhase.ANTWORT) {
+				get(backgroundMusicStoreIntense).play();
+			} else if (phase != FragenPhase.PAUSE) {
+				get(backgroundMusicStore).play();
+			}
+		}
+	}
+
 	private nextBlinds(playerId: PlayerId | null, amount: number): void {
 		bigBlindAmount.set(amount);
 		// Das Auswahlfeld vergleicht Objekte, daher den Eintrag aus dem playerStore nehmen
@@ -180,11 +197,14 @@ export class App {
 
 			return gameState;
 		});
+
+		if (this.replayingHistory) {
+			return;
+		}
+
 		get(backgroundMusicStore).stop();
 		get(backgroundMusicStoreIntense).stop();
-
 		get(backgroundMusicStore).play();
-		get(backgroundMusicStoreIntense).stop();
 	}
 
 	private displayNextPhase(phase: FragenPhase, value?: string): void {
@@ -209,6 +229,10 @@ export class App {
 
 			return gameState;
 		});
+
+		if (this.replayingHistory) {
+			return;
+		}
 
 		get(soundEffectsStore).play();
 

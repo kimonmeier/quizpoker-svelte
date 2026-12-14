@@ -47,6 +47,12 @@ export class ControlsManager {
 		});
 	}
 
+	public deleteRoom(room: GameCode): void {
+		this.currentPlayerInControl.delete(room);
+		this.lastPlayerToBet.delete(room);
+		this.bigBlindId.delete(room);
+	}
+
 	/// Auf diesen Betrag muss ein Raise mindestens erhöhen: den höchsten Einsatz plus den
 	/// Big Blind der Frage. Steigt der Big Blind, steigt also auch der Mindest-Raise.
 	public getMinimumRaiseTo(room: GameCode): number {

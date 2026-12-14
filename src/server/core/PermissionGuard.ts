@@ -163,6 +163,9 @@ export class PermissionGuard {
 		}
 
 		const room = this.playerManager.getRoomCodeByPlayerId(uuid);
+		if (!room) {
+			return 'Kein Raum';
+		}
 
 		if (valueRaisedTo <= this.betManager.getHighestBet(room)) {
 			return 'Ein Raise muss über dem höchsten Einsatz liegen';

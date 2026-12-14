@@ -9,7 +9,7 @@ import { PermissionGuard } from './PermissionGuard.ts';
 import { EventBus } from '@server/eventbus/EventBus.ts';
 import type { EventDeclaration, QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { AppServer, AppSocket } from './SocketTypes.ts';
-import type { PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
+import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import { randomUUID } from 'node:crypto';
 
 /// Baut alle Manager zusammen und leitet die Events der Clients an sie weiter.
@@ -57,6 +57,15 @@ export class GameServer {
 			this.controlsManager,
 			this.betManager
 		);
+
+		this.eventBus.on('ROOM-CLOSED', ({ room }) => {
+			this.historyManager.deleteRoom(room);
+			this.betManager.deleteRoom(room);
+			this.blindManager.deleteRoom(room);
+			this.controlsManager.deleteRoom(room);
+			this.schaetzungManager.deleteRoom(room);
+			this.roundManager.deleteRoom(room);
+		});
 	}
 
 	public connect(socket: AppSocket, id: PlayerId = randomUUID() as PlayerId): PlayerId {
@@ -70,16 +79,18 @@ export class GameServer {
 		const controls = this.controlsManager;
 		const schaetzung = this.schaetzungManager;
 		const round = this.roundManager;
-		const roomOf = (playerId: PlayerId) => player.getRoomCodeByPlayerId(playerId);
+		/// Führt die Aktion nur aus, wenn die Verbindung in einem Raum ist
+		const inRoom = (action: (room: GameCode) => void) => {
+			const room = player.getRoomCodeByPlayerId(id);
+			if (room) {
+				action(room);
+			}
+		};
 
 		socket
 			.on('disconnect', () => {
-				if (!player.isInAnyRoom(id)) {
-					return;
-				}
-
 				// Die Einsätze zuerst entfernen, solange der Raum des Spielers noch bekannt ist
-				bet.clearBetFromPlayer(roomOf(id), id);
+				inRoom((room) => bet.clearBetFromPlayer(room, id));
 				player.disconnect(id);
 			})
 
@@ -97,23 +108,31 @@ export class GameServer {
 
 			// Aktionen der Spieler
 			.on('SCHAETZUNG_ABGEBEN', (value) => schaetzung.schaetzungAbgeben(id, value))
-			.on('CHECK', () => {
-				bet.check(id);
-				controls.moveControlsForward(roomOf(id));
-			})
-			.on('CALL', () => {
-				bet.call(id);
-				controls.moveControlsForward(roomOf(id));
-			})
-			.on('RAISE', (valueRaisedTo) => {
-				bet.raise(id, valueRaisedTo);
-				controls.raise(roomOf(id), id);
-			})
-			.on('FOLD', () => {
-				bet.fold(id);
-				player.fold(id);
-				controls.fold(roomOf(id));
-			})
+			.on('CHECK', () =>
+				inRoom((room) => {
+					bet.check(id);
+					controls.moveControlsForward(room);
+				})
+			)
+			.on('CALL', () =>
+				inRoom((room) => {
+					bet.call(id);
+					controls.moveControlsForward(room);
+				})
+			)
+			.on('RAISE', (valueRaisedTo) =>
+				inRoom((room) => {
+					bet.raise(id, valueRaisedTo);
+					controls.raise(room, id);
+				})
+			)
+			.on('FOLD', () =>
+				inRoom((room) => {
+					bet.fold(id);
+					player.fold(id);
+					controls.fold(room);
+				})
+			)
 			.on('REPORT_VISIBILITY_CHANGED', (visible) => player.reportVisibility(id, visible))
 
 			// Aktionen des Gamemasters

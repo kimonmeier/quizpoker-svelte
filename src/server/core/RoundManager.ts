@@ -26,6 +26,12 @@ export class RoundManager {
 		this.eventBus.on('TRIGGER-NEXT-PHASE', ({ room }) => this.triggerNextPhase(room));
 	}
 
+	public deleteRoom(roomCode: GameCode): void {
+		this.frage.delete(roomCode);
+		this.currentPhase.delete(roomCode);
+		this.changeAutomaticPhase.delete(roomCode);
+	}
+
 	public setAutomaticPhaseChanging(roomCode: GameCode, activated: boolean): void {
 		this.changeAutomaticPhase.set(roomCode, activated);
 	}

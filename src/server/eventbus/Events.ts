@@ -9,6 +9,8 @@ export type EventDeclaration = {
 	'PLAYER-WON-ROUND': { players: PlayerId[]; room: GameCode };
 	'TRIGGER-NEXT-PHASE': { room: GameCode };
 	'BIG-BLIND-SET': { bigBlind: PlayerId; room: GameCode };
+	/// Der letzte Teilnehmer hat den Raum verlassen, alle Daten des Raums können weg
+	'ROOM-CLOSED': { room: GameCode };
 };
 
 export type QuizPokerEventBus = EventBus<EventDeclaration>;

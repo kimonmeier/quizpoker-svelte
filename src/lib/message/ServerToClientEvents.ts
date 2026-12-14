@@ -35,6 +35,10 @@ export interface ServerToClientEvents {
 
 	SET_STREAMER_NAME: (name: string) => void;
 
+	/// Umschliesst das Nachspielen der History beim Beitreten: true davor, false danach.
+	/// Während des Nachspielens spielt der Client keine Sounds ab.
+	HISTORY_REPLAY: (replaying: boolean) => void;
+
 	/// Nur an den Gamemaster: Vorschlag für die Blinds der nächsten Frage
 	NEXT_BLINDS: (bigBlindPlayerId: PlayerId | null, bigBlindAmount: number) => void;
 }
