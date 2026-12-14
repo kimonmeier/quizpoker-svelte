@@ -1,87 +1,126 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { App } from '$lib/services/GameManager';
 	import { currentPlayerId, isGamemaster, isLoggedIn } from '$lib/stores/CredentialStore';
 	import ErrorMessage from '$lib/components/alerts/ErrorMessage.svelte';
-	import type { GameCode } from '@poker-lib/message/OpaqueTypes';
+	import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 	import { gameCode } from '@client/lib/stores/GameStore';
 
+	/// So lange wartet der Login auf die Antwort des Servers
+	const LOGIN_TIMEOUT_MS = 5000;
+	const CONNECTION_ERROR =
+		'Beim Verbinden mit dem Server ist ein Fehler aufgetreten, bitte versuche es erneut!';
+
 	let errors: string | undefined;
-	let username: string;
-	let roomCode: GameCode;
-	let isLoading: boolean;
+	let username = '';
+	let roomCode = '';
+	let isLoading = false;
 
 	async function login() {
 		if (isLoading) {
 			return;
 		}
 
-		isLoading = true;
-
-		await tick();
-
-		const connected = await openConnection();
-
-		if (!connected) {
-			errors =
-				'Beim Verbinden mit dem Server ist ein Fehler aufgetreten, bitte versuche es erneut!';
-		} else {
-			errors = undefined;
-			if ($page.url.searchParams.has('gamemaster')) {
-				App.getInstance()
-					.Socket.timeout(1000)
-					.emit('GAME_MASTER_CONNECTING', username, (error, playerId, roomCode) => {
-						currentPlayerId.set(playerId!);
-						isLoggedIn.set(true);
-						gameCode.set(roomCode);
-
-						goto('gamemaster');
-					});
-			} else {
-				App.getInstance()
-					.Socket.timeout(1000)
-					.emit('PLAYER_CONNECTING', username, roomCode, (error, playerId) => {
-						currentPlayerId.set(playerId!);
-						isLoggedIn.set(true);
-
-						goto('play');
-					});
-			}
+		if (!username.trim()) {
+			errors = 'Bitte gib einen Namen ein.';
+			return;
 		}
 
-		isLoading = false;
+		if (!$isGamemaster && !roomCode.trim()) {
+			errors = 'Bitte gib den Room Code ein.';
+			return;
+		}
+
+		isLoading = true;
+		errors = undefined;
+
+		try {
+			if (!(await openConnection())) {
+				errors = CONNECTION_ERROR;
+				return;
+			}
+
+			const socket = App.getInstance().Socket.timeout(LOGIN_TIMEOUT_MS);
+
+			if ($isGamemaster) {
+				// emitWithAck liefert nur den ersten Wert der Antwort, hier kommen zwei
+				const [playerId, newRoomCode] = await new Promise<[PlayerId | undefined, GameCode]>(
+					(resolve, reject) =>
+						socket.emit('GAME_MASTER_CONNECTING', username.trim(), (error, id, code) =>
+							error ? reject(error) : resolve([id, code])
+						)
+				);
+				if (!playerId) {
+					errors = 'Der Raum konnte nicht eröffnet werden.';
+					return;
+				}
+
+				currentPlayerId.set(playerId);
+				gameCode.set(newRoomCode);
+				isLoggedIn.set(true);
+				goto('gamemaster');
+			} else {
+				const playerId = await socket.emitWithAck(
+					'PLAYER_CONNECTING',
+					username.trim(),
+					roomCode.trim() as GameCode
+				);
+				if (!playerId) {
+					errors = 'Raum nicht gefunden. Bitte prüfe den Room Code.';
+					return;
+				}
+
+				currentPlayerId.set(playerId);
+				isLoggedIn.set(true);
+				goto('play');
+			}
+		} catch {
+			// Kein Callback innerhalb des Timeouts
+			errors = CONNECTION_ERROR;
+		} finally {
+			isLoading = false;
+		}
 	}
 
 	async function openConnection(): Promise<boolean> {
 		App.getInstance().startApp();
-		const connected = await App.getInstance().awaitConnection(10);
+		return App.getInstance().awaitConnection(10);
+	}
 
-		return App.getInstance().IsConnected;
+	async function joinAsViewer(room: GameCode) {
+		if (!(await openConnection())) {
+			errors = CONNECTION_ERROR;
+			return;
+		}
+
+		try {
+			const joined = await App.getInstance()
+				.Socket.timeout(LOGIN_TIMEOUT_MS)
+				.emitWithAck('PUBLIC_CONNECTING', room);
+
+			if (!joined) {
+				errors = 'Raum nicht gefunden.';
+				return;
+			}
+
+			isLoggedIn.set(true);
+			goto('public');
+		} catch {
+			errors = CONNECTION_ERROR;
+		}
 	}
 
 	onMount(() => {
 		if ($isLoggedIn) {
-			goto('play');
+			goto($isGamemaster ? 'gamemaster' : 'play');
+			return;
 		}
 
-		if ($page.url.searchParams.has('public') && $page.url.searchParams.has('roomCode')) {
-			openConnection().then((isConnected) => {
-				if (!isConnected) {
-					return;
-				}
-
-				App.getInstance()
-					.Socket.timeout(1000)
-					.emit('PUBLIC_CONNECTING', $page.url.searchParams.get('roomCode') as GameCode);
-
-				$isLoggedIn = true;
-
-				tick().then(() => {
-					goto('public');
-				});
-			});
+		const publicRoomCode = $page.url.searchParams.get('roomCode');
+		if ($page.url.searchParams.has('public') && publicRoomCode) {
+			joinAsViewer(publicRoomCode as GameCode);
 		} else if ($page.url.searchParams.has('gamemaster')) {
 			$isGamemaster = true;
 		}
@@ -91,9 +130,11 @@
 <div class="flex flex-col items-center justify-center m-auto h-full w-full">
 	<div class="border rounded-xl w-1/3 p-10">
 		<h1>Gameshow Login!</h1>
-		<div class="mt-5">
+		<form class="mt-5" on:submit|preventDefault={login}>
 			<div class="flex flex-col px-2 py-1">
-				<label class="font-bold mb-2" for="usernameInput">Name:</label>
+				<label class="font-bold mb-2" for="usernameInput"
+					>{$isGamemaster ? 'Twitch-Name' : 'Name'}:</label
+				>
 				<input
 					class="rounded bg-gray-600"
 					id="usernameInput"
@@ -102,26 +143,28 @@
 					type="text"
 				/>
 			</div>
-			<div class="flex flex-col px-2 py-1">
-				<label class="font-bold mb-2" for="roomCodeInput">Room Code:</label>
-				<input
-					class="rounded bg-gray-600"
-					id="roomCodeInput"
-					disabled={isLoading}
-					bind:value={roomCode}
-					type="text"
-				/>
-			</div>
+			{#if !$isGamemaster}
+				<div class="flex flex-col px-2 py-1">
+					<label class="font-bold mb-2" for="roomCodeInput">Room Code:</label>
+					<input
+						class="rounded bg-gray-600"
+						id="roomCodeInput"
+						disabled={isLoading}
+						bind:value={roomCode}
+						type="text"
+					/>
+				</div>
+			{/if}
 			<div class="flex flex-col px-2 py-1">
 				<button
-					class="rounded p-2 font-bold bg-blue-600"
+					class="rounded p-2 font-bold bg-blue-600 disabled:bg-gray-600"
+					type="submit"
 					disabled={isLoading || $isLoggedIn}
-					on:click={login}
 				>
 					Login
 				</button>
 			</div>
-		</div>
+		</form>
 	</div>
 
 	<ErrorMessage message={errors} />

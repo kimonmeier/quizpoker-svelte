@@ -1,31 +1,28 @@
 import { App } from './GameManager';
 
+const EVENTS = ['focus', 'blur', 'pageshow', 'pagehide'] as const;
+
+/// Meldet dem Gamemaster, wenn ein Spieler die Spielseite verlässt, z.B. um die Antwort
+/// zu googeln
 export class CheatingDetector {
-	private inView: boolean = false;
+	private inView: boolean | null = null;
+	private readonly listener = (ev: Event) => this.report(['focus', 'pageshow'].includes(ev.type));
 
-	constructor() {}
-
-	public registerHandlers() {
-		window.addEventListener('focus', (ev) => this.onVisibilityChange(ev));
-		window.addEventListener('blur', (ev) => this.onVisibilityChange(ev));
-		window.addEventListener('pageshow', (ev) => this.onVisibilityChange(ev));
-		window.addEventListener('pagehide', (ev) => this.onVisibilityChange(ev));
+	public registerHandlers(): void {
+		EVENTS.forEach((event) => window.addEventListener(event, this.listener));
+		this.report(document.hasFocus());
 	}
 
-	private onVisibilityChange(ev: Event) {
-		if (['focus', 'pageshow'].includes(ev.type)) {
-			if (this.inView) {
-				return;
-			}
-			this.handleVisibilityChange(true);
-			this.inView = true;
-		} else if (this.inView) {
-			this.handleVisibilityChange(false);
-			this.inView = false;
+	public unregisterHandlers(): void {
+		EVENTS.forEach((event) => window.removeEventListener(event, this.listener));
+	}
+
+	private report(visible: boolean): void {
+		if (this.inView === visible) {
+			return;
 		}
-	}
 
-	private handleVisibilityChange(visible: boolean) {
+		this.inView = visible;
 		App.getInstance().Socket.emit('REPORT_VISIBILITY_CHANGED', visible);
 	}
 }

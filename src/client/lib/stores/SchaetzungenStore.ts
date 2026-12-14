@@ -24,7 +24,10 @@ function createSchaetzungStore(): SchaetzungStore {
 		},
 		setSchaetzung: (playerId: PlayerId, schaetzung: number) =>
 			update((x) => {
-				x.find((z) => z.playerId == playerId)!.schaetzung = schaetzung;
+				const entry = x.find((z) => z.playerId == playerId);
+				if (entry) {
+					entry.schaetzung = schaetzung;
+				}
 
 				return x;
 			}),

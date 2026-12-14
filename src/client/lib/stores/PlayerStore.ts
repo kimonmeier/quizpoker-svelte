@@ -42,13 +42,19 @@ function createPlayerStore(): PlayerStore {
 		},
 		updatePlayer: (playerId: PlayerId, status: MemberStatus) =>
 			update((x) => {
-				x.find((z) => z.id == playerId)!.playerStatus = status;
-				return x.sort(comparePlayerFn);
+				const player = x.find((z) => z.id == playerId);
+				if (player) {
+					player.playerStatus = status;
+				}
+				return x;
 			}),
 		playerChangePage: (playerId: PlayerId, isOnPage: boolean) =>
 			update((x) => {
-				x.find((z) => z.id == playerId)!.isOnPage = isOnPage;
-				return x.sort(comparePlayerFn);
+				const player = x.find((z) => z.id == playerId);
+				if (player) {
+					player.isOnPage = isOnPage;
+				}
+				return x;
 			}),
 		reset: () => set([])
 	};

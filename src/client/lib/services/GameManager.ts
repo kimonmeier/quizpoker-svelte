@@ -39,6 +39,15 @@ export class App {
 	}
 
 	public startApp(): void {
+		// Bei einem erneuten Login-Versuch die bestehende Verbindung wiederverwenden,
+		// sonst entstünde pro Versuch eine weitere Verbindung mit eigenen Handlern
+		if (this.client) {
+			if (!this.client.connected) {
+				this.client.connect();
+			}
+			return;
+		}
+
 		this.client = io({
 			autoConnect: true,
 			reconnection: true,
@@ -182,18 +191,20 @@ export class App {
 		gameStateStore.update((gameState) => {
 			gameState.currentPhase = phase;
 
+			// Nach einer Pause gibt es keine Frage mehr, zu der ein Hinweis gehören könnte
+			const frage = gameState.currentFrage;
 			switch (phase) {
 				case FragenPhase.PAUSE:
 					gameState.currentFrage = null;
 					break;
 				case FragenPhase.RUNDE_1:
-					gameState.currentFrage!.hinweis_1 = value!;
+					if (frage) frage.hinweis_1 = value;
 					break;
 				case FragenPhase.RUNDE_2:
-					gameState.currentFrage!.hinweis_2 = value!;
+					if (frage) frage.hinweis_2 = value;
 					break;
 				case FragenPhase.ANTWORT:
-					gameState.currentFrage!.answer = value!;
+					if (frage) frage.answer = value;
 			}
 
 			return gameState;

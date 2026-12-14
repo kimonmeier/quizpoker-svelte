@@ -25,7 +25,9 @@
 		loop: false
 	});
 
-	function beforeUnload(eventargs: BeforeUnloadEvent) {
+	// Beim Verlassen der Seite die Verbindung sauber beenden, damit der Spieler sofort
+	// aus dem Raum entfernt wird
+	function beforeUnload() {
 		if ($isLoggedIn) {
 			App.getInstance().stopApp();
 		}

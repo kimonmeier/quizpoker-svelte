@@ -87,7 +87,10 @@ export class GameServer {
 			.on('PLAYER_CONNECTING', (name, room, callback) =>
 				callback(player.connectPlayer(socket, id, room, name))
 			)
-			.on('PUBLIC_CONNECTING', (room) => player.connectViewer(socket, id, room))
+			.on('PUBLIC_CONNECTING', (room, callback) => {
+				player.connectViewer(socket, id, room);
+				callback(true);
+			})
 			.on('GAME_MASTER_CONNECTING', (twitchName, callback) =>
 				callback(id, player.connectGameMaster(socket, id, twitchName))
 			)

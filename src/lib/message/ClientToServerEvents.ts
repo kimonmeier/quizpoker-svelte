@@ -14,7 +14,8 @@ export interface ClientToServerEvents {
 		callback: (playerId: PlayerId | undefined, gameCode: GameCode) => void
 	) => void;
 
-	PUBLIC_CONNECTING: (roomCode: GameCode) => void;
+	/// Der Callback meldet, ob der Raum gefunden wurde
+	PUBLIC_CONNECTING: (roomCode: GameCode, callback: (joined: boolean | undefined) => void) => void;
 
 	SCHAETZUNG_ABGEBEN: (schaetzung: number) => void;
 

@@ -2,29 +2,18 @@
 	import PlayerControlsModal from '@client/lib/components/controls/PlayerControlsModal.svelte';
 	import GameBoard from '@client/lib/components/games/GameBoard.svelte';
 	import PlayerCard from '@client/lib/components/player/PlayerCard.svelte';
-	import { App } from '@client/lib/services/GameManager';
-	import { isLoggedIn } from '@client/lib/stores/CredentialStore';
 	import { playerStore } from '@client/lib/stores/PlayerStore';
 	import Icon from '@iconify/svelte';
 	import BackgroundVideo from '@client/lib/assets/background.mp4';
-	import { onDestroy, onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import { videoActivated } from '@client/lib/stores/SettingStore';
-	import { CheatingDetector } from '@client/lib/services/CheatingManager';
 
 	let steuerungVisible = false;
 
-	const cheatingDetector = new CheatingDetector();
-
 	onMount(() => {
-		cheatingDetector.registerHandlers();
-		document.documentElement.requestFullscreen();
+		// Ohne vorherige Benutzeraktion lehnt der Browser den Vollbildmodus ab
+		document.documentElement.requestFullscreen().catch(() => {});
 	});
-
-	function beforeUnload(eventargs: BeforeUnloadEvent) {
-		if ($isLoggedIn) {
-			App.getInstance().stopApp();
-		}
-	}
 
 	function getAnzCols(playerLength: number): number {
 		if (playerLength > 5) {
@@ -52,8 +41,6 @@
 
 	$: playerLength = $playerStore.length;
 </script>
-
-<svelte:window on:beforeunload={beforeUnload} />
 
 {#if $videoActivated}
 	<video
@@ -95,3 +82,6 @@
 		<div class="col-span-2 row-span-2 col-start-3 row-start-1"></div>
 	{/if}
 </div>
+
+<!-- Die Unterseiten play und public zeigen nichts an, ihre Layouts brauchen aber den Slot -->
+<slot />

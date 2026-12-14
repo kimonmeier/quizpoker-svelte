@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { CheatingDetector } from '@client/lib/services/CheatingManager';
-	import { App } from '@client/lib/services/GameManager';
+	import { onMount } from 'svelte';
 
-	function beforeUnload(eventargs: BeforeUnloadEvent) {
-		App.getInstance().stopApp();
-	}
+	// Nur Spieler melden, ob sie auf der Seite sind, Zuschauer auf /public nicht
+	const cheatingDetector = new CheatingDetector();
+
+	// onMount läuft nur im Browser, beim Prerendern gibt es kein window
+	onMount(() => {
+		cheatingDetector.registerHandlers();
+		return () => cheatingDetector.unregisterHandlers();
+	});
 </script>
 
-<svelte:window on:beforeunload={beforeUnload} />
+<slot />

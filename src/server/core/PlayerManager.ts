@@ -56,7 +56,7 @@ export default class PlayerManager {
 		const streamId = this.createStreamId();
 		this.players.set(playerId, {
 			playerId: playerId,
-			name: name,
+			name: name.trim(),
 			streamId: streamId,
 			roomCode: roomCode,
 			status: MemberStatus.ON
@@ -69,7 +69,13 @@ export default class PlayerManager {
 		this.historyManager.PublishHistory(socket, roomCode);
 
 		this.chips.set(playerId, START_CHIPS);
-		this.historyManager.SendAndSaveToHistory(roomCode, 'PLAYER_JOINED', playerId, name, streamId);
+		this.historyManager.SendAndSaveToHistory(
+			roomCode,
+			'PLAYER_JOINED',
+			playerId,
+			name.trim(),
+			streamId
+		);
 
 		console.log('Player connected', playerId, roomCode, name);
 
@@ -156,6 +162,11 @@ export default class PlayerManager {
 		this.server
 			.to('game-master-' + this.getRoomCodeByPlayerId(playerId))
 			.emit('REPORT_VISIBILITY_CHANGED', playerId, visible);
+	}
+
+	/// Ein Raum existiert, sobald ein Gamemaster ihn eröffnet hat
+	public roomExists(roomCode: GameCode): boolean {
+		return this.gameMasters.has(roomCode);
 	}
 
 	public isGameMaster(socketId: string, roomCode: GameCode): boolean {
