@@ -7,7 +7,7 @@ import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './App.ts';
-import { MINIMUM_RAISE_STEP } from './Konst.ts';
+import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants.ts';
 
 export class ControlsManager implements BasicManager {
 	private readonly historyManager: HistoryManager;
@@ -89,7 +89,6 @@ export class ControlsManager implements BasicManager {
 	}
 
 	private givePlayerControlsByGameMaster(roomCode: GameCode, playerId: PlayerId): void {
-		console.log('Controls SELECTED');
 		const lastPlayerId = this.currentPlayerInControl.get(roomCode);
 		this.takePlayerControls(roomCode);
 

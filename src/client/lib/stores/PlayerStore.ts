@@ -42,7 +42,6 @@ function createPlayerStore(): PlayerStore {
 		},
 		updatePlayer: (playerId: PlayerId, status: MemberStatus) =>
 			update((x) => {
-				console.log('UPDATE PLAYER');
 				x.find((z) => z.id == playerId)!.playerStatus = status;
 				return x.sort(comparePlayerFn);
 			}),

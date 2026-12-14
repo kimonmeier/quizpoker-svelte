@@ -6,14 +6,11 @@ import type { BasicManager } from './BasicManager.ts';
 import type { AppSocket } from './App.ts';
 
 export class BlindManager implements BasicManager {
-	private static readonly BLIND_AMOUNT_INCREASE = 100;
-
 	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly betManager: BetManager;
 
 	private blindAmount: Map<GameCode, number> = new Map();
-	private lastBigBlind: Map<GameCode, PlayerId | null> = new Map();
 
 	public constructor(
 		eventBus: QuizPokerEventBus,
@@ -33,10 +30,8 @@ export class BlindManager implements BasicManager {
 	}
 
 	private setBlinds(bigBlindPlayerId: PlayerId, bigBlindAmount: number, room: GameCode): void {
-		console.log('Setting blinds', bigBlindPlayerId, bigBlindAmount, room);
 		this.blindAmount.set(room, bigBlindAmount);
 		const playingPlayers = this.playerManager.getPlayingPlayers(room);
-		console.log('Playing players', playingPlayers);
 
 		const bigBlindPlayer = playingPlayers.find((player) => player.playerId === bigBlindPlayerId);
 		const bigBlindPlayerIndex = playingPlayers.indexOf(bigBlindPlayer!);
@@ -46,9 +41,6 @@ export class BlindManager implements BasicManager {
 			smallBlindPlayerIndex = playingPlayers.length - 1;
 		}
 		const smallBlindPlayer = playingPlayers[smallBlindPlayerIndex];
-
-		console.log('Small blind', smallBlindPlayer, this.blindAmount.get(room)! / 2);
-		console.log('Big blind', bigBlindPlayer, this.blindAmount.get(room)!);
 
 		this.betManager.addBet(room, {
 			bet: this.blindAmount.get(room)! / 2,
@@ -60,8 +52,6 @@ export class BlindManager implements BasicManager {
 			player_id: bigBlindPlayerId
 		});
 
-		this.lastBigBlind.set(room, bigBlindPlayerId);
-
 		this.eventBus.dispatch({
 			event: {
 				type: 'BIG-BLIND-SET',
@@ -71,9 +61,5 @@ export class BlindManager implements BasicManager {
 				}
 			}
 		});
-	}
-
-	public getLastBigBlind(room: GameCode): PlayerId | null {
-		return this.lastBigBlind.get(room) ?? null;
 	}
 }

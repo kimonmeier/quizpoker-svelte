@@ -3,6 +3,7 @@ import type { ChipsModel } from '../models/Chips';
 import type { GameState } from '../models/Poker';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase';
+import { START_CHIPS } from '@poker-lib/GameConstants';
 
 interface ChipsStore extends Readable<ChipsModel[]> {
 	setChips: (playerId: PlayerId, chips: number) => void;
@@ -44,7 +45,7 @@ function createChipsStore(): ChipsStore {
 		},
 		addPlayer: (playerId: PlayerId) => {
 			update((x) => {
-				x.push({ playerId, chips: 10_000 });
+				x.push({ playerId, chips: START_CHIPS });
 				return x;
 			});
 		},

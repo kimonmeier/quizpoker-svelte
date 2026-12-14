@@ -17,8 +17,8 @@ interface ToastModelWithValue {
 
 export type ToastModel = ToastModelNoValue | ToastModelWithValue;
 
-export function parseToastType(nemberAction: MemberAction): ToastType {
-	switch (nemberAction) {
+export function parseToastType(memberAction: MemberAction): ToastType {
+	switch (memberAction) {
 		case MemberAction.CALL:
 			return ToastType.CALL;
 		case MemberAction.CHECK:

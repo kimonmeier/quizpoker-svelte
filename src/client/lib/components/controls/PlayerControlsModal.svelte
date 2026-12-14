@@ -79,7 +79,7 @@
 
 		if (
 			!confirm(
-				'Sicher das du deine Schätzung abgeben möchtest? Dieser Schritt kann nicht rückgänig gemacht werden'
+				'Sicher, dass du deine Schätzung abgeben möchtest? Dieser Schritt kann nicht rückgängig gemacht werden'
 			)
 		) {
 			return;

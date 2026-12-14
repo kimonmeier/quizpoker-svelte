@@ -57,7 +57,6 @@
 	async function openConnection(): Promise<boolean> {
 		App.getInstance().startApp();
 		const connected = await App.getInstance().awaitConnection(10);
-		console.log('IsConnected:', connected);
 
 		return App.getInstance().IsConnected;
 	}

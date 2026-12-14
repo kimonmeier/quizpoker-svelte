@@ -11,7 +11,7 @@ import type { AppSocket } from './App.ts';
 import { MemberAction } from '@poker-lib/enums/MemberAction.ts';
 
 export default class BetManager implements BasicManager {
-	private readonly playerManger: PlayerManager;
+	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly historyManager: HistoryManager;
 
@@ -24,18 +24,18 @@ export default class BetManager implements BasicManager {
 	) {
 		this.historyManager = historyManager;
 		this.eventBus = eventBus;
-		this.playerManger = playerManager;
+		this.playerManager = playerManager;
 
 		this.eventBus.registerToEvent({
 			event: 'PLAYER-WON-ROUND',
-			listener: (event) => this.anounceWinner(event.payload.Room, ...event.payload.Players)
+			listener: (event) => this.announceWinner(event.payload.Room, ...event.payload.Players)
 		});
 	}
 
 	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
 		socket
 			.on('disconnect', () =>
-				this.clearBetFromPlayer(this.playerManger.getRoomCodeByPlayerId(uuid), uuid)
+				this.clearBetFromPlayer(this.playerManager.getRoomCodeByPlayerId(uuid), uuid)
 			)
 			.on('UPDATE_PLAYER_EINSATZ', (room, playerId, chips) =>
 				this.addBet(room, { player_id: playerId, bet: chips - this.getBetValues(playerId) })
@@ -47,14 +47,14 @@ export default class BetManager implements BasicManager {
 	}
 
 	private fold(playerId: PlayerId): void {
-		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
+		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.FOLDED);
 	}
 
 	private check(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
-		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
+		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		if (betValues < this.getHighestBet(roomCode)) {
 			this.call(playerId);
@@ -66,7 +66,7 @@ export default class BetManager implements BasicManager {
 
 	private call(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
-		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
+		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		// Gecallt wird immer auf den höchsten Einsatz im Raum, nicht auf den Einsatz des
 		// letzten Spielers. Sonst callen alle nach einem kleineren All-in zu wenig.
@@ -89,7 +89,7 @@ export default class BetManager implements BasicManager {
 	private raise(playerId: PlayerId, valueRaisedTo: number): void {
 		const betValues = this.getBetValues(playerId);
 		const valueRaised = valueRaisedTo - betValues;
-		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
+		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		this.addBet(roomCode, { player_id: playerId, bet: valueRaised });
 
@@ -112,17 +112,11 @@ export default class BetManager implements BasicManager {
 	}
 
 	public getBetValues(userId: PlayerId): number {
-		console.log('Getting bet values for user', userId);
-		const roomCode = this.playerManger.getRoomCodeByPlayerId(userId);
+		const roomCode = this.playerManager.getRoomCodeByPlayerId(userId);
 		const bets = this.bets.get(roomCode);
 		if (!bets) {
 			return 0;
 		}
-		console.log(
-			'User bets',
-			bets.filter((x) => x.player_id == userId)
-		);
-
 		return ArrayUtils.sumField(
 			bets.filter((x) => x.player_id == userId),
 			'bet'
@@ -130,7 +124,7 @@ export default class BetManager implements BasicManager {
 	}
 
 	public addBet(roomCode: GameCode, bet: Bet): void {
-		const playerChips = this.playerManger.getChips(bet.player_id);
+		const playerChips = this.playerManager.getChips(bet.player_id);
 		if (playerChips <= bet.bet + this.getBetValues(bet.player_id)) {
 			bet.bet = playerChips - this.getBetValues(bet.player_id);
 		}
@@ -174,38 +168,38 @@ export default class BetManager implements BasicManager {
 		return pot;
 	}
 
-	private anounceWinner(roomCode: GameCode, ...wonPlayers: PlayerId[]): void {
+	private announceWinner(roomCode: GameCode, ...wonPlayers: PlayerId[]): void {
 		if (wonPlayers.length == 1) {
-			this.playerManger.adjustChips(
+			this.playerManager.adjustChips(
 				roomCode,
 				wonPlayers.at(0)!,
-				this.playerManger.getChips(wonPlayers.at(0)!) + this.getPot(roomCode)
+				this.playerManager.getChips(wonPlayers.at(0)!) + this.getPot(roomCode)
 			);
 			this.flushChips(roomCode);
 			return;
 		}
 
-		const players = this.playerManger
+		const players = this.playerManager
 			.getPlayersByRoom(roomCode)
 			.filter((x) => x.status !== MemberStatus.PLEITE)
 			.map((player) => ({
 				playerId: player.playerId,
 				bet: this.getBetValues(player.playerId),
-				chips: this.playerManger.getChips(player.playerId)
+				chips: this.playerManager.getChips(player.playerId)
 			}));
 
 		const sidePots: SidePot[] = SidePotHelper.calculateSidePots(players);
 		const result = SidePotHelper.distributeChips(
 			sidePots,
 			wonPlayers,
-			this.playerManger.getPlayingPlayers(roomCode).map((x) => x.playerId)
+			this.playerManager.getPlayingPlayers(roomCode).map((x) => x.playerId)
 		);
 
 		result.forEach((result) => {
-			this.playerManger.adjustChips(
+			this.playerManager.adjustChips(
 				roomCode,
 				result.playerId,
-				this.playerManger.getChips(result.playerId) + result.chipsWon
+				this.playerManager.getChips(result.playerId) + result.chipsWon
 			);
 		});
 
@@ -213,11 +207,11 @@ export default class BetManager implements BasicManager {
 	}
 
 	private flushChips(roomCode: GameCode): void {
-		this.playerManger.getPlayersByRoom(roomCode)?.forEach((player) => {
-			this.playerManger.adjustChips(
+		this.playerManager.getPlayersByRoom(roomCode)?.forEach((player) => {
+			this.playerManager.adjustChips(
 				roomCode,
 				player.playerId,
-				this.playerManger.getChips(player.playerId) - this.getBetValues(player.playerId)
+				this.playerManager.getChips(player.playerId) - this.getBetValues(player.playerId)
 			);
 			this.clearBetFromPlayer(roomCode, player.playerId);
 		});

@@ -16,7 +16,7 @@
 		App.getInstance().Socket.emit('CHANGE_PHASE', $gameCode!, $gameStateStore.currentPhase);
 	}
 
-	function announeWinner() {
+	function announceWinner() {
 		if ($gameStateStore.currentPhase != FragenPhase.ANTWORT) {
 			throw new Error('Nur während der Antwort kann ein Gewinner verkündet werden!');
 		}
@@ -32,7 +32,7 @@
 		App.getInstance().Socket.emit('GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD', $gameCode!);
 	}
 
-	function toggelAutomaticPhaseChanging() {
+	function toggleAutomaticPhaseChanging() {
 		App.getInstance().Socket.emit(
 			'CHANGE_AUTOMATIC_PHASE_CHANGING',
 			$gameCode!,
@@ -67,7 +67,7 @@
 		<button
 			class="rounded-full border border-black bg-green-400 disabled:bg-gray-700"
 			disabled={$gameStateStore.currentPhase != FragenPhase.ANTWORT}
-			on:click={announeWinner}
+			on:click={announceWinner}
 		>
 			Gewinner ziehen!
 		</button>
@@ -77,7 +77,7 @@
 			id="automaticPhaseChangeInput"
 			type="checkbox"
 			bind:checked={$gameMasterAutoChangePhase}
-			on:blur={toggelAutomaticPhaseChanging}
+			on:blur={toggleAutomaticPhaseChanging}
 		/>
 	</GroupBox>
 	<GroupBox title="Big Blind">

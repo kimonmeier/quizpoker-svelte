@@ -16,13 +16,6 @@
 		gameStateStore: GameState,
 		schaetzungen: Schaetzung[]
 	): boolean {
-		console.log(
-			'Checking if closest to answer',
-			schaetzung,
-			gameStateStore.currentFrage,
-			schaetzungen
-		);
-
 		if (schaetzung?.schaetzung == null || !gameStateStore.currentFrage?.answer || !schaetzungen) {
 			return false;
 		}
@@ -45,8 +38,6 @@
 			.filter((x) => $playerStore.find((z) => z.id == x.playerId)?.playerStatus == MemberStatus.ON)
 			.map((s) => Math.abs((s.schaetzung ?? -1000000) - correctAnswer));
 		const minDifference = Math.min(...differences);
-
-		console.log('My difference:', myDifference, 'Min difference:', minDifference);
 
 		return myDifference === minDifference || myDifference < minDifference;
 	}

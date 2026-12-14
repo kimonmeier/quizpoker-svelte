@@ -7,7 +7,7 @@ import type { BasicManager } from './BasicManager.ts';
 import type PlayerManager from './PlayerManager.ts';
 import type { ControlsManager } from './ControlsManager.ts';
 import type BetManager from './BetManager.ts';
-import { MINIMUM_RAISE_STEP } from './Konst.ts';
+import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants.ts';
 
 type EventName = keyof ClientToServerEvents;
 
@@ -51,7 +51,6 @@ export class PermissionGuard implements BasicManager {
 				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(chips),
 			UPDATE_PLAYER_EINSATZ: (socket, _, [room, playerId, einsatz]) =>
 				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(einsatz),
-			START_GAME: (socket, _, [room]) => this.gameMaster(socket, room),
 			DRAW_WINNER: (socket, _, [room]) => this.gameMaster(socket, room),
 			CHANGE_PHASE: (socket, _, [room, phase]) =>
 				this.gameMaster(socket, room) ??

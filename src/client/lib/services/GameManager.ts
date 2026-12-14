@@ -61,23 +61,16 @@ export class App {
 		this.client.disconnect();
 
 		invalidateAll().then(() => {
-			console.log('Successfully invalidated all');
-			goto('').then(() => {
-				console.log('Rerouted to login!');
-			});
+			goto('/');
 		});
 	}
 
 	public async awaitConnection(timeout: number): Promise<boolean> {
-		console.log('await connection');
 		let index = 0;
 		while (!this.client.connected && index < timeout) {
-			console.log('Checking', this.client.connected, index);
 			await new Promise((r) => setTimeout(r, 250));
 			index++;
 		}
-
-		console.log('No checking anymore');
 
 		return this.client.connected;
 	}

@@ -6,7 +6,6 @@ import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './App.ts';
-import { PUBLIC_ROOM_CODE } from './Konst.ts';
 import { NumberUtils } from '@poker-lib/utils/NumberUtils.ts';
 
 export default class SchaetzungManager implements BasicManager {
@@ -99,7 +98,7 @@ export default class SchaetzungManager implements BasicManager {
 
 		this.schaetzungen.set(roomCode, map);
 
-		console.log('Schaetzung recieved:', schaetzung, playerId, roomCode);
+		console.log('Schätzung erhalten:', schaetzung, playerId, roomCode);
 
 		this.server
 			.to('game-master-' + roomCode)
@@ -171,20 +170,12 @@ export default class SchaetzungManager implements BasicManager {
 
 			const correctAnswer = this.correctAnswer.get(roomCode);
 
-			let differenzeWinner = winnerNumber - correctAnswer!;
-			let differenzeActualPlayer = x[1] - correctAnswer!;
+			const differenceWinner = Math.abs(winnerNumber - correctAnswer!);
+			const differenceCurrentPlayer = Math.abs(x[1] - correctAnswer!);
 
-			if (differenzeWinner < 0) {
-				differenzeWinner *= -1;
-			}
-
-			if (differenzeActualPlayer < 0) {
-				differenzeActualPlayer *= -1;
-			}
-
-			if (differenzeWinner == differenzeActualPlayer) {
+			if (differenceWinner == differenceCurrentPlayer) {
 				winnerIds.push(x[0]);
-			} else if (differenzeWinner > differenzeActualPlayer) {
+			} else if (differenceWinner > differenceCurrentPlayer) {
 				winnerIds = [x[0]];
 				winnerNumber = x[1];
 			}

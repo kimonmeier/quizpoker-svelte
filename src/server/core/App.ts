@@ -12,7 +12,6 @@ import type { ServerToClientEvents } from '@poker-lib/message/ServerToClientEven
 import { HistoryManager } from './HistoryManager.ts';
 import { randomUUID } from 'node:crypto';
 import type { PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import { PUBLIC_ROOM_CODE } from './Konst.ts';
 import { PermissionGuard } from './PermissionGuard.ts';
 
 export type AppServer = Server<ClientToServerEvents, ServerToClientEvents, object, object>;
@@ -67,14 +66,10 @@ export class App {
 
 	public startApp(): void {
 		console.log('Websocket wurde gestartet!');
-		this.webSocket.on('connect', () => {
-			console.log('Something is trying to connect');
-		});
 
 		this.webSocket.on('connect', async (socket) => {
 			const userId = randomUUID() as PlayerId;
 			socket.join(userId);
-			socket.join(PUBLIC_ROOM_CODE);
 
 			socket.on('disconnect', (reason) => {
 				console.log('Player disconnected because: ', reason);

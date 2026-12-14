@@ -7,7 +7,7 @@ import type { HistoryManager } from './HistoryManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type { AppServer, AppSocket } from './App.ts';
-import { PUBLIC_ROOM_CODE } from './Konst.ts';
+import { START_CHIPS } from '@poker-lib/GameConstants.ts';
 
 export default class PlayerManager implements BasicManager {
 	private readonly historyManager: HistoryManager;
@@ -34,23 +34,13 @@ export default class PlayerManager implements BasicManager {
 			event: 'NEXT-QUESTION',
 			listener: (data) => {
 				const roomCode = data.payload.Room;
-				const foldedPlayers = this.getPlayersByRoom(roomCode);
-
-				foldedPlayers.forEach((player) => {
+				this.getPlayersByRoom(roomCode).forEach((player) => {
 					if (player.status == MemberStatus.PLEITE) {
 						return;
 					}
 
 					const chips = this.getChips(player.playerId);
-					if (chips == 0) {
-						player.status = MemberStatus.PLEITE;
-						this.server.in(player.playerId).socketsJoin(PUBLIC_ROOM_CODE);
-					} else {
-						this.server.in(player.playerId).socketsLeave(PUBLIC_ROOM_CODE);
-						player.status = MemberStatus.ON;
-					}
-
-					this.players.set(player.playerId, player);
+					player.status = chips == 0 ? MemberStatus.PLEITE : MemberStatus.ON;
 
 					this.historyManager.SendAndSaveToHistory(
 						roomCode,
@@ -115,17 +105,15 @@ export default class PlayerManager implements BasicManager {
 		});
 
 		socket.join(roomCode);
-		socket.leave(PUBLIC_ROOM_CODE);
 
 		this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), playerId]);
 
 		this.historyManager.PublishHistory(socket, roomCode);
 
-		this.chips.set(playerId, 10_000);
+		this.chips.set(playerId, START_CHIPS);
 		this.historyManager.SendAndSaveToHistory(roomCode, 'PLAYER_JOINED', playerId, name, streamId);
 
 		console.log('Player connected', playerId, roomCode, name);
-		console.log('Rooms:', socket.rooms);
 
 		return playerId;
 	}
@@ -174,10 +162,6 @@ export default class PlayerManager implements BasicManager {
 
 	public getPlayerByUuid(uuid: PlayerId): Player {
 		return this.players.get(uuid)!;
-	}
-
-	public getPlayers(): Player[] {
-		return Array.from(this.players.values());
 	}
 
 	public getPlayersByRoom(roomCode: GameCode): Player[] {

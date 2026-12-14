@@ -19,7 +19,6 @@ function createToastStore(): ToastStore {
 				const id = crypto.randomUUID();
 
 				setTimeout(() => {
-					console.log('Delete Toast');
 					update((toasts) => toasts.filter((x) => x.toastId != id));
 				}, 10_000);
 

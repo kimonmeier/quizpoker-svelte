@@ -1,5 +1,4 @@
 import type { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
-import type { GamePhase } from '@poker-lib/enums/GamePhase.ts';
 import type { MemberAction } from '@poker-lib/enums/MemberAction.ts';
 import type { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { PlayerId } from './OpaqueTypes.ts';
@@ -31,8 +30,6 @@ export interface ServerToClientEvents {
 	TAKE_PLAYER_CONTROLS: (playerId: PlayerId) => void;
 
 	GAMEMASTER_LOGIN: (streamId: string) => void;
-
-	CHANGE_GAME_PHASE: (phase: GamePhase) => void;
 
 	REPORT_VISIBILITY_CHANGED: (playerId: PlayerId, visible: boolean) => void;
 

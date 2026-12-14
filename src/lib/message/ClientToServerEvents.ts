@@ -43,8 +43,6 @@ export interface ClientToServerEvents {
 
 	UPDATE_PLAYER_EINSATZ: (roomCode: GameCode, playerId: PlayerId, einsatz: number) => void;
 
-	START_GAME: (roomCode: GameCode) => void;
-
 	DRAW_WINNER: (roomCode: GameCode) => void;
 
 	CHANGE_PHASE: (roomCode: GameCode, phase: FragenPhase) => void;

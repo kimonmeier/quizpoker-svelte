@@ -55,15 +55,12 @@
 				}
 
 				if (!frage.hinweis_2) {
-					throw new Error('Hinweis 1 fehlt');
+					throw new Error('Hinweis 2 fehlt');
 				}
 
 				if (!$bigBlindPlayer) {
 					throw new Error('Kein BigBlindPlayer gesetzt');
 				}
-
-				console.log('Big Blind Player', $bigBlindPlayer);
-				console.log('Big Blind Amount', $bigBlindAmount);
 
 				$currentGameMasterFrage = frage;
 
