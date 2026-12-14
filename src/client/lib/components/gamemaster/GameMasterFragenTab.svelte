@@ -10,6 +10,7 @@
 	import type { Frage } from '@client/lib/models/Frage';
 	import { App } from '@client/lib/services/GameManager';
 	import { gameCode } from '@client/lib/stores/GameStore';
+	import { NumberUtils } from '@poker-lib/utils/NumberUtils';
 
 	const config: DataTableConfig<Frage>[] = [
 		{
@@ -43,6 +44,10 @@
 			onClick: (frage: Frage) => {
 				if (!frage.answer) {
 					throw new Error('Antwort fehlt');
+				}
+
+				if (!Number.isFinite(NumberUtils.parseAnswer(frage.answer))) {
+					throw new Error('Antwort ist keine Zahl: ' + frage.answer);
 				}
 
 				if (!frage.hinweis_1) {

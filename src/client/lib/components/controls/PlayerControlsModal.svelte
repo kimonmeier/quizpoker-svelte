@@ -85,7 +85,7 @@
 			return;
 		}
 
-		App.getInstance().Socket.emit('SCHAETZUNG_ABGEBEN', Math.floor(schaetzung));
+		App.getInstance().Socket.emit('SCHAETZUNG_ABGEBEN', schaetzung);
 
 		$schaetzungAbgegeben = true;
 	}

@@ -5,6 +5,7 @@
 	import { playerStore } from '@client/lib/stores/PlayerStore';
 	import { schaetzungStore } from '@client/lib/stores/SchaetzungenStore';
 	import { MemberStatus } from '@poker-lib/enums/MemberStatus';
+	import { NumberUtils } from '@poker-lib/utils/NumberUtils';
 
 	let cssClass = '';
 	export { cssClass as class };
@@ -22,11 +23,15 @@
 			schaetzungen
 		);
 
-		if (!schaetzung?.schaetzung || !gameStateStore.currentFrage?.answer || !schaetzungen) {
+		if (schaetzung?.schaetzung == null || !gameStateStore.currentFrage?.answer || !schaetzungen) {
 			return false;
 		}
 
-		const correctAnswer = Number.parseInt(gameStateStore.currentFrage.answer);
+		const correctAnswer = NumberUtils.parseAnswer(gameStateStore.currentFrage.answer);
+
+		if (!Number.isFinite(correctAnswer)) {
+			return false;
+		}
 
 		const allSchaetzungen = schaetzungen;
 

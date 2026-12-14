@@ -7,6 +7,7 @@ import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './App.ts';
 import { PUBLIC_ROOM_CODE } from './Konst.ts';
+import { NumberUtils } from '@poker-lib/utils/NumberUtils.ts';
 
 export default class SchaetzungManager implements BasicManager {
 	private readonly historyManager: HistoryManager;
@@ -56,7 +57,7 @@ export default class SchaetzungManager implements BasicManager {
 			.on(
 				'PLAY_QUESTION',
 				(roomCode, bigBlindPlayerId, bigBlindAmount, question, hinweis_1, hinweis_2, answer) =>
-					this.correctAnswer.set(roomCode, Number.parseInt(answer))
+					this.correctAnswer.set(roomCode, NumberUtils.parseAnswer(answer))
 			)
 			.on('DRAW_WINNER', (roomCode) => this.findWinner(roomCode))
 			.on('GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD', (roomCode) =>
@@ -130,10 +131,6 @@ export default class SchaetzungManager implements BasicManager {
 	}
 
 	private findWinner(roomCode: GameCode): void {
-		if (this.correctAnswer === null) {
-			throw new Error('Keine Antwort um herauszufinden wer gewonnen hat!');
-		}
-
 		if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
 			this.eventBus.dispatch({
 				event: {
@@ -144,6 +141,13 @@ export default class SchaetzungManager implements BasicManager {
 					}
 				}
 			});
+			return;
+		}
+
+		// Ohne gültige Antwort lässt sich kein Gewinner bestimmen. Vorher gewann in diesem
+		// Fall einfach der erste Spieler, der geschätzt hatte.
+		if (!Number.isFinite(this.correctAnswer.get(roomCode))) {
+			console.error('Antwort ist keine Zahl, es kann kein Gewinner bestimmt werden:', roomCode);
 			return;
 		}
 
