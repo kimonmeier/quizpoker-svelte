@@ -13,6 +13,7 @@ import { HistoryManager } from './HistoryManager.ts';
 import { randomUUID } from 'node:crypto';
 import type { PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import { PUBLIC_ROOM_CODE } from './Konst.ts';
+import { PermissionGuard } from './PermissionGuard.ts';
 
 export type AppServer = Server<ClientToServerEvents, ServerToClientEvents, object, object>;
 export type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, object, object>;
@@ -28,6 +29,7 @@ export class App {
 	private readonly roundManager: RoundManager;
 	private readonly blindManager: BlindManager;
 	private readonly eventBus: QuizPokerEventBus;
+	private readonly permissionGuard: PermissionGuard;
 
 	public constructor() {
 		this.eventBus = createInMemoryEventBus<EventDeclaration>();
@@ -56,6 +58,7 @@ export class App {
 			this.webSocket
 		);
 		this.roundManager = new RoundManager(this.historyManager, this.eventBus);
+		this.permissionGuard = new PermissionGuard(this.playerManager);
 	}
 
 	public startApp(): void {
@@ -73,6 +76,8 @@ export class App {
 				console.log('Player disconnected because: ', reason);
 			});
 
+			// Muss als Erstes registriert werden, damit abgelehnte Events keinen Manager erreichen
+			this.permissionGuard.registerSocket(socket, userId);
 			this.historyManager.registerSocket(socket, userId);
 			this.betManager.registerSocket(socket, userId);
 			this.playerManager.registerSocket(socket, userId);

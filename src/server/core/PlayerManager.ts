@@ -16,6 +16,9 @@ export default class PlayerManager implements BasicManager {
 	private players: Map<PlayerId, Player> = new Map();
 	private rooms: Map<GameCode, PlayerId[]> = new Map();
 	private chips: Map<string, number> = new Map();
+	/// Socket-ID des Gamemasters pro Raum. Die Socket-ID bleibt bei einem kurzen
+	/// Verbindungsabbruch (connectionStateRecovery) erhalten, die Spieler-UUID nicht.
+	private gameMasters: Map<GameCode, string> = new Map();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -83,6 +86,7 @@ export default class PlayerManager implements BasicManager {
 
 				socket.join(roomCode);
 				socket.join('game-master-' + roomCode);
+				this.gameMasters.set(roomCode, socket.id);
 
 				callback(uuid, roomCode);
 			});
@@ -149,6 +153,10 @@ export default class PlayerManager implements BasicManager {
 			playerId,
 			MemberStatus.FOLDED
 		);
+	}
+
+	public isGameMaster(socketId: string, roomCode: GameCode): boolean {
+		return this.gameMasters.has(roomCode) && this.gameMasters.get(roomCode) === socketId;
 	}
 
 	public getPlayerByUuid(uuid: PlayerId): Player {
