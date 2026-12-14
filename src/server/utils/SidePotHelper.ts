@@ -57,8 +57,8 @@ export abstract class SidePotHelper {
 					// Handle side pots with no winner but the pot payer are still playing (giving back the coins)
 				} else {
 					const chipsPerPlayer = sidePot.totalAmount / playingPlayersOfSidePot.length;
-					for (const player in playingPlayersOfSidePot) {
-						results[player as PlayerId] = (results[player as PlayerId] || 0) + chipsPerPlayer;
+					for (const player of playingPlayersOfSidePot) {
+						results[player] = (results[player] || 0) + chipsPerPlayer;
 					}
 				}
 			}
