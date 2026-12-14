@@ -5,11 +5,10 @@ import type { Player } from '@server/entities/Player.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { BasicManager } from './BasicManager.ts';
-import type { AppServer, AppSocket } from './App.ts';
+import type { AppServer, AppSocket } from './SocketTypes.ts';
 import { START_CHIPS } from '@poker-lib/GameConstants.ts';
 
-export default class PlayerManager implements BasicManager {
+export default class PlayerManager {
 	private readonly historyManager: HistoryManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly server: AppServer;
@@ -30,66 +29,28 @@ export default class PlayerManager implements BasicManager {
 		this.eventBus = eventBus;
 		this.server = server;
 
-		this.eventBus.registerToEvent({
-			event: 'NEXT-QUESTION',
-			listener: (data) => {
-				const roomCode = data.payload.Room;
-				this.getPlayersByRoom(roomCode).forEach((player) => {
-					if (player.status == MemberStatus.PLEITE) {
-						return;
-					}
+		this.eventBus.on('NEXT-QUESTION', ({ room }) => this.resetStatusForNextQuestion(room));
+	}
 
-					const chips = this.getChips(player.playerId);
-					player.status = chips == 0 ? MemberStatus.PLEITE : MemberStatus.ON;
-
-					this.historyManager.SendAndSaveToHistory(
-						roomCode,
-						'STATUS_CHANGED',
-						player.playerId,
-						player.status
-					);
-				});
+	private resetStatusForNextQuestion(roomCode: GameCode): void {
+		this.getPlayersByRoom(roomCode).forEach((player) => {
+			if (player.status == MemberStatus.PLEITE) {
+				return;
 			}
+
+			const chips = this.getChips(player.playerId);
+			player.status = chips == 0 ? MemberStatus.PLEITE : MemberStatus.ON;
+
+			this.historyManager.SendAndSaveToHistory(
+				roomCode,
+				'STATUS_CHANGED',
+				player.playerId,
+				player.status
+			);
 		});
 	}
 
-	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
-		socket
-			.on('disconnect', () => this.disconnectPlayer(uuid))
-			.on('PLAYER_CONNECTING', (name, room, callback) =>
-				callback(this.connectPlayer(socket, uuid, room, name))
-			)
-			.on('PUBLIC_CONNECTING', (roomCode) => {
-				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
-				socket.join(roomCode);
-				this.historyManager.PublishHistory(socket, roomCode);
-			})
-			.on('FOLD', () => this.fold(uuid))
-			.on('UPDATE_PLAYER_CHIPS', (roomCode, playerId, chips) =>
-				this.adjustChips(roomCode, playerId, chips)
-			)
-			.on('GAME_MASTER_CONNECTING', (twitchName, callback) => {
-				const roomCode = StringHelper.generateRandomString(12) as GameCode;
-
-				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
-
-				// Zuerst beitreten, damit der Gamemaster seine eigene Stream-ID auch selbst bekommt
-				socket.join(roomCode);
-				socket.join('game-master-' + roomCode);
-				this.gameMasters.set(roomCode, socket.id);
-
-				this.historyManager.SendAndSaveToHistory(
-					roomCode,
-					'GAMEMASTER_LOGIN',
-					this.createStreamId()
-				);
-				this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
-
-				callback(uuid, roomCode);
-			});
-	}
-
-	private connectPlayer(
+	public connectPlayer(
 		socket: AppSocket,
 		playerId: PlayerId,
 		roomCode: GameCode,
@@ -106,7 +67,7 @@ export default class PlayerManager implements BasicManager {
 
 		socket.join(roomCode);
 
-		this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), playerId]);
+		this.addToRoom(roomCode, playerId);
 
 		this.historyManager.PublishHistory(socket, roomCode);
 
@@ -118,14 +79,45 @@ export default class PlayerManager implements BasicManager {
 		return playerId;
 	}
 
+	public connectViewer(socket: AppSocket, viewerId: PlayerId, roomCode: GameCode): void {
+		this.addToRoom(roomCode, viewerId);
+		socket.join(roomCode);
+		this.historyManager.PublishHistory(socket, roomCode);
+	}
+
+	/// Eröffnet einen neuen Raum und gibt dessen Code zurück
+	public connectGameMaster(
+		socket: AppSocket,
+		gameMasterId: PlayerId,
+		twitchName: string
+	): GameCode {
+		const roomCode = StringHelper.generateRandomString(12) as GameCode;
+
+		this.addToRoom(roomCode, gameMasterId);
+
+		// Zuerst beitreten, damit der Gamemaster seine eigene Stream-ID auch selbst bekommt
+		socket.join(roomCode);
+		socket.join('game-master-' + roomCode);
+		this.gameMasters.set(roomCode, socket.id);
+
+		this.historyManager.SendAndSaveToHistory(roomCode, 'GAMEMASTER_LOGIN', this.createStreamId());
+		this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
+
+		return roomCode;
+	}
+
+	private addToRoom(roomCode: GameCode, id: PlayerId): void {
+		this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), id]);
+	}
+
 	/// Zufällige VDO.Ninja Stream-ID. Wer die ID kennt, kann die Kamera ansehen,
 	/// deshalb kryptografisch zufällig und nicht erratbar.
 	private createStreamId(): string {
 		return randomUUID().replaceAll('-', '');
 	}
 
-	private disconnectPlayer(playerId: PlayerId): void {
-		let gameRoomCode: GameCode;
+	public disconnect(playerId: PlayerId): void {
+		let gameRoomCode: GameCode | undefined;
 		this.rooms.forEach((playerIds, roomCode) => {
 			if (playerIds.includes(playerId)) {
 				this.rooms.set(
@@ -140,13 +132,19 @@ export default class PlayerManager implements BasicManager {
 
 		this.players.delete(playerId);
 
-		this.historyManager.SendAndSaveToHistory(gameRoomCode!, 'PLAYER_LEFT', playerId);
+		// Verbindungen, die nie einem Raum beigetreten sind, haben niemanden zu benachrichtigen
+		if (gameRoomCode) {
+			this.historyManager.SendAndSaveToHistory(gameRoomCode, 'PLAYER_LEFT', playerId);
+		}
 	}
 
-	private fold(playerId: PlayerId): void {
+	public fold(playerId: PlayerId): void {
 		const player = this.getPlayerByUuid(playerId);
+		if (!player) {
+			return;
+		}
+
 		player.status = MemberStatus.FOLDED;
-		this.players.set(playerId, player);
 
 		this.historyManager.SendAndSaveToHistory(
 			player.roomCode,
@@ -156,17 +154,26 @@ export default class PlayerManager implements BasicManager {
 		);
 	}
 
+	/// Meldet dem Gamemaster, ob ein Spieler gerade auf der Spielseite ist
+	public reportVisibility(playerId: PlayerId, visible: boolean): void {
+		this.server
+			.to('game-master-' + this.getRoomCodeByPlayerId(playerId))
+			.emit('REPORT_VISIBILITY_CHANGED', playerId, visible);
+	}
+
 	public isGameMaster(socketId: string, roomCode: GameCode): boolean {
 		return this.gameMasters.has(roomCode) && this.gameMasters.get(roomCode) === socketId;
 	}
 
-	public getPlayerByUuid(uuid: PlayerId): Player {
-		return this.players.get(uuid)!;
+	public getPlayerByUuid(uuid: PlayerId): Player | undefined {
+		return this.players.get(uuid);
 	}
 
 	public getPlayersByRoom(roomCode: GameCode): Player[] {
-		const playerIds = this.rooms.get(roomCode) ?? [];
-		return playerIds.map((playerId) => this.players.get(playerId)!).filter((x) => x != null);
+		return (this.rooms.get(roomCode) ?? []).flatMap((playerId) => {
+			const player = this.players.get(playerId);
+			return player ? [player] : [];
+		});
 	}
 
 	/// Alle Spieler des Raums in Sitzordnung, auch gefoldete und pleite Spieler

@@ -2,8 +2,7 @@ import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEvents.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppSocket } from './App.ts';
-import type { BasicManager } from './BasicManager.ts';
+import type { AppSocket } from './SocketTypes.ts';
 import type PlayerManager from './PlayerManager.ts';
 import type { ControlsManager } from './ControlsManager.ts';
 import type BetManager from './BetManager.ts';
@@ -16,7 +15,7 @@ type Rule = (socket: AppSocket, uuid: PlayerId, args: unknown[]) => string | nul
 
 /// Prüft jedes Event eines Clients, bevor es einen Manager erreicht.
 /// Abgelehnte Events werden nicht ausgeführt und nur geloggt.
-export class PermissionGuard implements BasicManager {
+export class PermissionGuard {
 	private readonly playerManager: PlayerManager;
 	private readonly controlsManager: ControlsManager;
 	private readonly betManager: BetManager;

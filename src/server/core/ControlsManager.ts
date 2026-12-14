@@ -4,14 +4,11 @@ import type BetManager from './BetManager.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
-import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppServer, AppSocket } from './App.ts';
 import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants.ts';
 
-export class ControlsManager implements BasicManager {
+export class ControlsManager {
 	private readonly historyManager: HistoryManager;
-	private readonly server: AppServer;
 	private readonly playerManager: PlayerManager;
 	private readonly betManager: BetManager;
 	private readonly eventBus: QuizPokerEventBus;
@@ -24,71 +21,33 @@ export class ControlsManager implements BasicManager {
 		historyManager: HistoryManager,
 		eventBus: QuizPokerEventBus,
 		betManager: BetManager,
-		playerManager: PlayerManager,
-		appServer: AppServer
+		playerManager: PlayerManager
 	) {
 		this.historyManager = historyManager;
 		this.eventBus = eventBus;
 		this.betManager = betManager;
 		this.playerManager = playerManager;
-		this.server = appServer;
 
-		this.eventBus.registerToEvent({
-			event: 'BIG-BLIND-SET',
-			listener: (event) => {
-				this.bigBlindId.set(event.payload.Room, event.payload.BigBlind);
-
-				this.takePlayerControls(event.payload.Room);
-
-				this.lastPlayerToBet.set(
-					event.payload.Room,
-					this.findNextPlayerId(event.payload.Room, this.bigBlindId.get(event.payload.Room)!)!
-				);
-			}
+		this.eventBus.on('BIG-BLIND-SET', ({ room, bigBlind }) => {
+			this.bigBlindId.set(room, bigBlind);
+			this.takePlayerControls(room);
+			this.lastPlayerToBet.set(room, this.findNextPlayerId(room, bigBlind) ?? null);
 		});
 
-		this.eventBus.registerToEvent({
-			event: 'PHASE-TRIGGERED',
-			listener: (event) => {
-				if (event.payload.Phase == FragenPhase.FRAGE || event.payload.Phase == FragenPhase.PAUSE) {
-					return;
-				}
-
-				if (this.lastPlayerToBet == null) {
-					return;
-				}
-
-				this.givePlayerControls(event.payload.Room, this.lastPlayerToBet.get(event.payload.Room)!);
-				this.lastPlayerToBet.set(
-					event.payload.Room,
-					this.currentPlayerInControl.get(event.payload.Room)!
-				);
+		this.eventBus.on('PHASE-TRIGGERED', ({ room, phase }) => {
+			if (phase == FragenPhase.FRAGE || phase == FragenPhase.PAUSE) {
+				return;
 			}
-		});
-	}
 
-	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
-		socket
-			.on('GIVE_PLAYER_CONTROLS', (roomCode, playerId) =>
-				this.givePlayerControlsByGameMaster(roomCode, playerId)
-			)
-			.on('CHANGE_PHASE', (roomCode, phase) => this.changePhase(roomCode, phase))
-			.on('RAISE', () => this.raise(this.playerManager.getRoomCodeByPlayerId(uuid), uuid))
-			.on('FOLD', () => this.fold(this.playerManager.getRoomCodeByPlayerId(uuid)))
-			.on('CHECK', () => this.moveControlsForward(this.playerManager.getRoomCodeByPlayerId(uuid)))
-			.on('CALL', () => this.moveControlsForward(this.playerManager.getRoomCodeByPlayerId(uuid)))
-			.on('REPORT_VISIBILITY_CHANGED', (visible) => {
-				this.server
-					.to('game-master-' + this.playerManager.getRoomCodeByPlayerId(uuid))
-					.emit('REPORT_VISIBILITY_CHANGED', uuid, visible);
-			});
+			this.giveControlsToLastPlayerToBet(room);
+		});
 	}
 
 	public getPlayerInControl(room: GameCode): PlayerId | null {
 		return this.currentPlayerInControl.get(room) ?? null;
 	}
 
-	private givePlayerControlsByGameMaster(roomCode: GameCode, playerId: PlayerId): void {
+	public givePlayerControlsByGameMaster(roomCode: GameCode, playerId: PlayerId): void {
 		const lastPlayerId = this.currentPlayerInControl.get(roomCode);
 		this.takePlayerControls(roomCode);
 
@@ -97,7 +56,7 @@ export class ControlsManager implements BasicManager {
 		}
 	}
 
-	private changePhase(roomCode: GameCode, phase: FragenPhase): void {
+	public changePhase(roomCode: GameCode, phase: FragenPhase): void {
 		this.takePlayerControls(roomCode);
 
 		if (phase == FragenPhase.PAUSE) {
@@ -108,23 +67,30 @@ export class ControlsManager implements BasicManager {
 			return;
 		}
 
-		this.givePlayerControls(roomCode, this.lastPlayerToBet.get(roomCode)!);
-		this.lastPlayerToBet.set(roomCode, this.currentPlayerInControl.get(roomCode)!);
+		this.giveControlsToLastPlayerToBet(roomCode);
 	}
 
-	private raise(roomCode: GameCode, playerId: PlayerId): void {
+	/// Die Setzrunde beginnt bei dem Spieler, an dem auch ihr Ende gemessen wird
+	private giveControlsToLastPlayerToBet(room: GameCode): void {
+		const lastPlayerToBet = this.lastPlayerToBet.get(room);
+		if (!lastPlayerToBet) {
+			return;
+		}
+
+		this.givePlayerControls(room, lastPlayerToBet);
+	}
+
+	public raise(roomCode: GameCode, playerId: PlayerId): void {
 		this.lastPlayerToBet.set(roomCode, playerId);
 		this.moveControlsForward(roomCode);
 	}
 
-	private fold(roomCode: GameCode): void {
-		setTimeout(() => {
-			if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
-				this.takePlayerControls(roomCode);
-			} else {
-				this.moveControlsForward(roomCode);
-			}
-		}, 500);
+	public fold(roomCode: GameCode): void {
+		if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
+			this.takePlayerControls(roomCode);
+		} else {
+			this.moveControlsForward(roomCode);
+		}
 	}
 
 	private givePlayerControls(room: GameCode, playerId: PlayerId): void {
@@ -139,24 +105,26 @@ export class ControlsManager implements BasicManager {
 	}
 
 	private takePlayerControls(room: GameCode): void {
-		if (this.currentPlayerInControl == null) {
+		const playerInControl = this.currentPlayerInControl.get(room);
+		if (!playerInControl) {
 			return;
 		}
 
-		this.historyManager.SendAndSaveToHistory(
-			room,
-			'TAKE_PLAYER_CONTROLS',
-			this.currentPlayerInControl
-		);
+		// Vorher wurde hier die ganze Map aller Räume mitgeschickt statt der Spieler-ID
+		this.historyManager.SendAndSaveToHistory(room, 'TAKE_PLAYER_CONTROLS', playerInControl);
 
 		this.currentPlayerInControl.set(room, null);
 	}
 
-	private moveControlsForward(room: GameCode): void {
+	public moveControlsForward(room: GameCode): void {
 		let moveControlsForward = true;
 		const lastPlayerBetId = this.lastPlayerToBet.get(room);
 		const currentPlayerId = this.currentPlayerInControl.get(room);
-		if (lastPlayerBetId && lastPlayerBetId == this.findNextPlayerId(room, currentPlayerId!)) {
+		if (
+			lastPlayerBetId &&
+			currentPlayerId &&
+			lastPlayerBetId == this.findNextPlayerId(room, currentPlayerId)
+		) {
 			moveControlsForward = false;
 		}
 
@@ -164,12 +132,7 @@ export class ControlsManager implements BasicManager {
 		this.takePlayerControls(room);
 
 		if (!moveControlsForward) {
-			this.eventBus.dispatch({
-				event: {
-					type: 'TRIGGER-NEXT-PHASE',
-					payload: room
-				}
-			});
+			this.eventBus.emit('TRIGGER-NEXT-PHASE', { room });
 			return;
 		}
 
@@ -177,7 +140,8 @@ export class ControlsManager implements BasicManager {
 			return;
 		}
 
-		const nextPlayerId = this.findNextPlayerId(room, lastPlayerId ?? this.bigBlindId.get(room)!);
+		const startId = lastPlayerId ?? this.bigBlindId.get(room);
+		const nextPlayerId = startId ? this.findNextPlayerId(room, startId) : undefined;
 
 		if (!nextPlayerId) {
 			return;

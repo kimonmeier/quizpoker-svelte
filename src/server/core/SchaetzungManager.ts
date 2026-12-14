@@ -3,12 +3,11 @@ import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
-import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppServer, AppSocket } from './App.ts';
+import type { AppServer } from './SocketTypes.ts';
 import { NumberUtils } from '@poker-lib/utils/NumberUtils.ts';
 
-export default class SchaetzungManager implements BasicManager {
+export default class SchaetzungManager {
 	private readonly historyManager: HistoryManager;
 	private readonly server: AppServer;
 	private readonly eventBus: QuizPokerEventBus;
@@ -29,45 +28,26 @@ export default class SchaetzungManager implements BasicManager {
 		this.playerManager = playerManager;
 		this.server = server;
 
-		this.eventBus.registerToEvent({
-			event: 'PHASE-TRIGGERED',
-			listener: (data) => {
-				this.currentPhase.set(data.payload.Room, data.payload.Phase);
+		this.eventBus.on('PHASE-TRIGGERED', ({ room, phase }) => {
+			this.currentPhase.set(room, phase);
 
-				if (data.payload.Phase == FragenPhase.RUNDE_1) {
-					this.revealSchaetzungen(data.payload.Room);
-				} else if (data.payload.Phase == FragenPhase.PAUSE) {
-					this.schaetzungen.set(data.payload.Room, new Map());
-				}
+			if (phase == FragenPhase.RUNDE_1) {
+				this.revealSchaetzungen(room);
+			} else if (phase == FragenPhase.PAUSE) {
+				this.schaetzungen.set(room, new Map());
 			}
 		});
 
 		// Jede neue Frage startet ohne Schätzungen, sonst bleibt die alte Schätzung von
 		// Spielern stehen, die bei der neuen Frage nichts abgeben.
-		this.eventBus.registerToEvent({
-			event: 'NEXT-QUESTION',
-			listener: (data) => this.schaetzungen.set(data.payload.Room, new Map())
-		});
+		this.eventBus.on('NEXT-QUESTION', ({ room }) => this.schaetzungen.set(room, new Map()));
 	}
 
-	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
-		socket
-			.on('SCHAETZUNG_ABGEBEN', (schaetzung) => this.schaetzungAbgeben(uuid, schaetzung))
-			.on(
-				'PLAY_QUESTION',
-				(roomCode, bigBlindPlayerId, bigBlindAmount, question, hinweis_1, hinweis_2, answer) =>
-					this.correctAnswer.set(roomCode, NumberUtils.parseAnswer(answer))
-			)
-			.on('DRAW_WINNER', (roomCode) => this.findWinner(roomCode))
-			.on('GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD', (roomCode) =>
-				this.revealSchaetzungen(roomCode)
-			)
-			.on('GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_PLAYERS', (roomCode, playerId) =>
-				this.revealSchaetzungenToPlayers(roomCode, playerId)
-			);
+	public setAnswer(roomCode: GameCode, answer: string): void {
+		this.correctAnswer.set(roomCode, NumberUtils.parseAnswer(answer));
 	}
 
-	private schaetzungAbgeben(playerId: PlayerId, schaetzung: number): void {
+	public schaetzungAbgeben(playerId: PlayerId, schaetzung: number): void {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		if (typeof schaetzung !== 'number' || !Number.isFinite(schaetzung)) {
@@ -105,13 +85,13 @@ export default class SchaetzungManager implements BasicManager {
 			.emit('MEMBER_ISSUED_SCHAETZUNG', playerId, schaetzung);
 	}
 
-	private revealSchaetzungen(roomCode: GameCode): void {
+	public revealSchaetzungen(roomCode: GameCode): void {
 		const currentlyPlayingClients = this.playerManager
 			.getPlayersByRoom(roomCode)
 			.filter((x) => x.status != MemberStatus.PLEITE)
 			.map((x) => x.playerId);
 
-		this.schaetzungen.get(roomCode)!.forEach((schaetzung, clientId) => {
+		this.schaetzungen.get(roomCode)?.forEach((schaetzung, clientId) => {
 			this.server
 				.to(roomCode)
 				.except(currentlyPlayingClients)
@@ -119,73 +99,55 @@ export default class SchaetzungManager implements BasicManager {
 		});
 	}
 
-	private revealSchaetzungenToPlayers(roomCode: GameCode, playerId: PlayerId): void {
-		const schaetzung = this.schaetzungen.get(roomCode)!.get(playerId);
+	public revealSchaetzungenToPlayers(roomCode: GameCode, playerId: PlayerId): void {
+		const schaetzung = this.schaetzungen.get(roomCode)?.get(playerId);
 
 		if (schaetzung == null) {
-			throw new Error('No schaetzung found for player: ' + playerId);
+			console.warn('Keine Schätzung zum Aufdecken gefunden:', playerId);
+			return;
 		}
 
 		this.server.to(roomCode).emit('MEMBER_ISSUED_SCHAETZUNG', playerId, schaetzung);
 	}
 
-	private findWinner(roomCode: GameCode): void {
-		if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
-			this.eventBus.dispatch({
-				event: {
-					type: 'PLAYER-WON-ROUND',
-					payload: {
-						Room: roomCode,
-						Players: this.playerManager.getPlayingPlayers(roomCode).map((x) => x.playerId)
-					}
-				}
+	public findWinner(roomCode: GameCode): void {
+		const playingPlayers = this.playerManager.getPlayingPlayers(roomCode);
+		if (playingPlayers.length == 1) {
+			this.eventBus.emit('PLAYER-WON-ROUND', {
+				room: roomCode,
+				players: playingPlayers.map((x) => x.playerId)
 			});
 			return;
 		}
 
 		// Ohne gültige Antwort lässt sich kein Gewinner bestimmen. Vorher gewann in diesem
 		// Fall einfach der erste Spieler, der geschätzt hatte.
-		if (!Number.isFinite(this.correctAnswer.get(roomCode))) {
+		const correctAnswer = this.correctAnswer.get(roomCode);
+		if (correctAnswer == null || !Number.isFinite(correctAnswer)) {
 			console.error('Antwort ist keine Zahl, es kann kein Gewinner bestimmt werden:', roomCode);
 			return;
 		}
 
 		let winnerIds: PlayerId[] = [];
-		let winnerNumber: number | null = null;
+		let smallestDifference = Infinity;
 
-		Array.from((this.schaetzungen.get(roomCode) ?? new Map()).entries()).forEach((x) => {
-			if (this.playerManager.getPlayerByUuid(x[0]) == null) {
-				return;
+		(this.schaetzungen.get(roomCode) ?? new Map<PlayerId, number>()).forEach(
+			(schaetzung, playerId) => {
+				if (this.playerManager.getPlayerByUuid(playerId)?.status != MemberStatus.ON) {
+					return;
+				}
+
+				const difference = Math.abs(schaetzung - correctAnswer);
+
+				if (difference == smallestDifference) {
+					winnerIds.push(playerId);
+				} else if (difference < smallestDifference) {
+					winnerIds = [playerId];
+					smallestDifference = difference;
+				}
 			}
+		);
 
-			if (this.playerManager.getPlayerByUuid(x[0]).status != MemberStatus.ON) {
-				return;
-			}
-
-			if (winnerNumber == null) {
-				winnerNumber = x[1];
-				winnerIds = [x[0]];
-				return;
-			}
-
-			const correctAnswer = this.correctAnswer.get(roomCode);
-
-			const differenceWinner = Math.abs(winnerNumber - correctAnswer!);
-			const differenceCurrentPlayer = Math.abs(x[1] - correctAnswer!);
-
-			if (differenceWinner == differenceCurrentPlayer) {
-				winnerIds.push(x[0]);
-			} else if (differenceWinner > differenceCurrentPlayer) {
-				winnerIds = [x[0]];
-				winnerNumber = x[1];
-			}
-		});
-
-		this.eventBus.dispatch({
-			event: {
-				type: 'PLAYER-WON-ROUND',
-				payload: { Room: roomCode, Players: winnerIds }
-			}
-		});
+		this.eventBus.emit('PLAYER-WON-ROUND', { room: roomCode, players: winnerIds });
 	}
 }

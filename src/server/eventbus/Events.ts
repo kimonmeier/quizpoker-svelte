@@ -1,15 +1,14 @@
-import type { EventBus } from '@danielemariani/ts-event-bus';
 import type { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppSocket } from '@server/core/App';
+import type { EventBus } from './EventBus.ts';
 
+/// Events zwischen den Managern auf dem Server
 export type EventDeclaration = {
-	'PHASE-TRIGGERED': { Phase: FragenPhase; Room: GameCode };
-	'GAME-MASTER-CONNECTING': { Room: GameCode; PlayerId: PlayerId; Socket: AppSocket };
-	'NEXT-QUESTION': { Question: string; Room: GameCode };
-	'PLAYER-WON-ROUND': { Players: PlayerId[]; Room: GameCode };
-	'TRIGGER-NEXT-PHASE': GameCode;
-	'BIG-BLIND-SET': { BigBlind: PlayerId; Room: GameCode };
+	'PHASE-TRIGGERED': { phase: FragenPhase; room: GameCode };
+	'NEXT-QUESTION': { room: GameCode };
+	'PLAYER-WON-ROUND': { players: PlayerId[]; room: GameCode };
+	'TRIGGER-NEXT-PHASE': { room: GameCode };
+	'BIG-BLIND-SET': { bigBlind: PlayerId; room: GameCode };
 };
 
 export type QuizPokerEventBus = EventBus<EventDeclaration>;

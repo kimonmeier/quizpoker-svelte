@@ -2,104 +2,35 @@ import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { Frage } from '@server/entities/Frage.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
-import type { BasicManager } from './BasicManager.ts';
-import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppSocket } from './App.ts';
+import type { GameCode } from '@poker-lib/message/OpaqueTypes.ts';
 
-export class RoundManager implements BasicManager {
+/// Nach dieser Phase folgt automatisch die nächste, wenn eine Setzrunde fertig ist
+const NEXT_PHASE: Partial<Record<FragenPhase, FragenPhase>> = {
+	[FragenPhase.FRAGE]: FragenPhase.RUNDE_1,
+	[FragenPhase.RUNDE_1]: FragenPhase.RUNDE_2,
+	[FragenPhase.RUNDE_2]: FragenPhase.ANTWORT
+};
+
+export class RoundManager {
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly historyManager: HistoryManager;
 
-	private frage: Map<GameCode, Frage | null> = new Map();
-	private currentPhase: Map<GameCode, FragenPhase | null> = new Map();
+	private frage: Map<GameCode, Frage> = new Map();
+	private currentPhase: Map<GameCode, FragenPhase> = new Map();
 	private changeAutomaticPhase: Map<GameCode, boolean> = new Map();
 
 	public constructor(historyManager: HistoryManager, eventBus: QuizPokerEventBus) {
 		this.historyManager = historyManager;
 		this.eventBus = eventBus;
 
-		this.eventBus.registerToEvent({
-			event: 'TRIGGER-NEXT-PHASE',
-			listener: (data) => this.triggerNextPhase(data.payload)
-		});
+		this.eventBus.on('TRIGGER-NEXT-PHASE', ({ room }) => this.triggerNextPhase(room));
 	}
 
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
-		socket
-			.on('PLAY_QUESTION', (roomCode, _, __, question, hinweis_1, hinweis_2, answer, einheit) =>
-				this.constructNewQuestion(roomCode, question, hinweis_1, hinweis_2, answer, einheit)
-			)
-			.on('CHANGE_PHASE', (roomCode, phase) => this.changePhase(roomCode, phase))
-			.on('CHANGE_AUTOMATIC_PHASE_CHANGING', (roomCode, activated) =>
-				this.changeAutomaticPhase.set(roomCode, activated)
-			);
+	public setAutomaticPhaseChanging(roomCode: GameCode, activated: boolean): void {
+		this.changeAutomaticPhase.set(roomCode, activated);
 	}
 
-	private constructNewQuestion(
-		roomCode: GameCode,
-		question: string,
-		hinweis_1: string,
-		hinweis_2: string,
-		answer: string,
-		einheit?: string
-	): void {
-		const frage: Frage = {
-			frage: question,
-			hinweis1: hinweis_1,
-			hinweis2: hinweis_2,
-			einheit: einheit,
-			antwort: answer
-		};
-
-		this.playNewQuestion(roomCode, frage);
-	}
-
-	private changePhase(roomCode: GameCode, phase: FragenPhase): void {
-		const currentFrage = this.frage.get(roomCode);
-
-		if (currentFrage == null) {
-			throw new Error('No Frage found for this room');
-		}
-
-		let value: string | null = null;
-		switch (phase) {
-			case FragenPhase.FRAGE:
-				value = currentFrage.frage;
-				break;
-			case FragenPhase.RUNDE_1:
-				value = currentFrage.hinweis1;
-				break;
-			case FragenPhase.RUNDE_2:
-				value = currentFrage.hinweis2;
-				break;
-			case FragenPhase.ANTWORT:
-				value = currentFrage.antwort;
-				break;
-			case FragenPhase.PAUSE:
-				console.log('Pause was selected');
-				value = null;
-				break;
-			default:
-				throw new Error('No Phase found');
-		}
-
-		this.currentPhase.set(roomCode, phase);
-
-		this.historyManager.SendAndSaveToHistory(roomCode, 'DISPLAY_NEXT_PHASE', phase, value);
-
-		this.eventBus.dispatch({
-			event: {
-				type: 'PHASE-TRIGGERED',
-				payload: {
-					Phase: phase,
-					Room: roomCode
-				}
-			}
-		});
-	}
-
-	private playNewQuestion(roomCode: GameCode, frage: Frage): void {
+	public playNewQuestion(roomCode: GameCode, frage: Frage): void {
 		this.frage.set(roomCode, frage);
 		this.currentPhase.set(roomCode, FragenPhase.FRAGE);
 
@@ -110,73 +41,68 @@ export class RoundManager implements BasicManager {
 			frage.einheit
 		);
 
-		this.eventBus.dispatch({
-			event: {
-				type: 'PHASE-TRIGGERED',
-				payload: {
-					Phase: FragenPhase.FRAGE,
-					Room: roomCode
-				}
-			}
-		});
+		this.eventBus.emit('PHASE-TRIGGERED', { phase: FragenPhase.FRAGE, room: roomCode });
+		this.eventBus.emit('NEXT-QUESTION', { room: roomCode });
+	}
 
-		this.eventBus.dispatch({
-			event: {
-				type: 'NEXT-QUESTION',
-				payload: {
-					Question: frage.frage,
-					Room: roomCode
-				}
-			}
-		});
+	public changePhase(roomCode: GameCode, phase: FragenPhase): void {
+		const currentFrage = this.frage.get(roomCode);
+
+		if (!currentFrage) {
+			console.warn('Phasenwechsel ohne aktuelle Frage ignoriert:', roomCode);
+			return;
+		}
+
+		this.showPhase(roomCode, phase, currentFrage);
 	}
 
 	private triggerNextPhase(roomCode: GameCode): void {
-		if (!(this.changeAutomaticPhase.get(roomCode) ?? false)) {
-			console.log('Automatisches verändern wurde deaktiviert!');
+		if (!this.changeAutomaticPhase.get(roomCode)) {
 			return;
 		}
 
 		const currentFrage = this.frage.get(roomCode);
 		const currentPhase = this.currentPhase.get(roomCode);
 
-		let nextPhase: FragenPhase;
-		let value: string | undefined = undefined;
-
 		if (!currentPhase || !currentFrage) {
-			console.log('Nächste Phase wurde requested ohne aktuelle Frage');
+			console.warn('Nächste Phase ohne aktuelle Frage angefordert:', roomCode);
 			return;
 		}
 
-		switch (currentPhase) {
-			case FragenPhase.FRAGE:
-				nextPhase = FragenPhase.RUNDE_1;
-				value = currentFrage.hinweis1;
-				break;
-			case FragenPhase.RUNDE_1:
-				nextPhase = FragenPhase.RUNDE_2;
-				value = currentFrage.hinweis2;
-				break;
-			case FragenPhase.RUNDE_2:
-				nextPhase = FragenPhase.ANTWORT;
-				value = currentFrage.antwort;
-				break;
-			default:
-				throw new Error('No Phase found');
+		// Nach der Antwort oder in der Pause gibt es keine automatische nächste Phase
+		const nextPhase = NEXT_PHASE[currentPhase];
+		if (!nextPhase) {
+			return;
 		}
 
-		this.currentPhase.set(roomCode, nextPhase);
+		this.showPhase(roomCode, nextPhase, currentFrage);
+	}
 
-		this.historyManager.SendAndSaveToHistory(roomCode, 'DISPLAY_NEXT_PHASE', nextPhase, value);
+	private showPhase(roomCode: GameCode, phase: FragenPhase, frage: Frage): void {
+		this.currentPhase.set(roomCode, phase);
 
-		this.eventBus.dispatch({
-			event: {
-				type: 'PHASE-TRIGGERED',
-				payload: {
-					Phase: nextPhase,
-					Room: roomCode
-				}
-			}
-		});
+		this.historyManager.SendAndSaveToHistory(
+			roomCode,
+			'DISPLAY_NEXT_PHASE',
+			phase,
+			this.textOfPhase(phase, frage)
+		);
+
+		this.eventBus.emit('PHASE-TRIGGERED', { phase, room: roomCode });
+	}
+
+	private textOfPhase(phase: FragenPhase, frage: Frage): string | undefined {
+		switch (phase) {
+			case FragenPhase.FRAGE:
+				return frage.frage;
+			case FragenPhase.RUNDE_1:
+				return frage.hinweis1;
+			case FragenPhase.RUNDE_2:
+				return frage.hinweis2;
+			case FragenPhase.ANTWORT:
+				return frage.antwort;
+			case FragenPhase.PAUSE:
+				return undefined;
+		}
 	}
 }

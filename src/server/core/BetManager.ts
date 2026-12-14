@@ -5,12 +5,10 @@ import { SidePotHelper } from '@server/utils/SidePotHelper.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import { ArrayUtils } from '@poker-lib/utils/ArrayUtils.ts';
 import type { HistoryManager } from './HistoryManager.ts';
-import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppSocket } from './App.ts';
 import { MemberAction } from '@poker-lib/enums/MemberAction.ts';
 
-export default class BetManager implements BasicManager {
+export default class BetManager {
 	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly historyManager: HistoryManager;
@@ -26,33 +24,23 @@ export default class BetManager implements BasicManager {
 		this.eventBus = eventBus;
 		this.playerManager = playerManager;
 
-		this.eventBus.registerToEvent({
-			event: 'PLAYER-WON-ROUND',
-			listener: (event) => this.announceWinner(event.payload.Room, ...event.payload.Players)
-		});
+		this.eventBus.on('PLAYER-WON-ROUND', ({ room, players }) =>
+			this.announceWinner(room, ...players)
+		);
 	}
 
-	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
-		socket
-			.on('disconnect', () =>
-				this.clearBetFromPlayer(this.playerManager.getRoomCodeByPlayerId(uuid), uuid)
-			)
-			.on('UPDATE_PLAYER_EINSATZ', (room, playerId, chips) =>
-				this.addBet(room, { player_id: playerId, bet: chips - this.getBetValues(playerId) })
-			)
-			.on('FOLD', () => this.fold(uuid))
-			.on('CHECK', () => this.check(uuid))
-			.on('CALL', () => this.call(uuid))
-			.on('RAISE', (valueRaisedTo) => this.raise(uuid, valueRaisedTo));
+	/// Der Gamemaster setzt den Gesamteinsatz eines Spielers direkt
+	public setBet(roomCode: GameCode, playerId: PlayerId, totalBet: number): void {
+		this.addBet(roomCode, { player_id: playerId, bet: totalBet - this.getBetValues(playerId) });
 	}
 
-	private fold(playerId: PlayerId): void {
+	public fold(playerId: PlayerId): void {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
 		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.FOLDED);
 	}
 
-	private check(playerId: PlayerId): void {
+	public check(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
@@ -64,7 +52,7 @@ export default class BetManager implements BasicManager {
 		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.CHECK);
 	}
 
-	private call(playerId: PlayerId): void {
+	public call(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
@@ -86,7 +74,7 @@ export default class BetManager implements BasicManager {
 		);
 	}
 
-	private raise(playerId: PlayerId, valueRaisedTo: number): void {
+	public raise(playerId: PlayerId, valueRaisedTo: number): void {
 		const betValues = this.getBetValues(playerId);
 		const valueRaised = valueRaisedTo - betValues;
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
@@ -129,11 +117,7 @@ export default class BetManager implements BasicManager {
 			bet.bet = playerChips - this.getBetValues(bet.player_id);
 		}
 
-		if (!this.bets.get(roomCode)) {
-			this.bets.set(roomCode, []);
-		}
-
-		this.bets.get(roomCode)!.push(bet);
+		this.bets.set(roomCode, [...(this.bets.get(roomCode) ?? []), bet]);
 
 		this.historyManager.SendAndSaveToHistory(
 			roomCode,
@@ -144,7 +128,8 @@ export default class BetManager implements BasicManager {
 		this.historyManager.SendAndSaveToHistory(roomCode, 'CHANGE_POT', this.getPot(roomCode));
 	}
 
-	private clearBetFromPlayer(roomCode: GameCode, id: PlayerId): void {
+	/// Entfernt die Einsätze eines Spielers, z.B. wenn er das Spiel verlässt
+	public clearBetFromPlayer(roomCode: GameCode, id: PlayerId): void {
 		this.bets.set(
 			roomCode,
 			(this.bets.get(roomCode) ?? []).filter((x) => x.player_id != id)
@@ -155,25 +140,16 @@ export default class BetManager implements BasicManager {
 	}
 
 	private getPot(roomCode: GameCode): number {
-		let pot = 0;
-
-		if (!this.bets.get(roomCode)) {
-			this.bets.set(roomCode, []);
-		}
-
-		this.bets.get(roomCode)!.forEach((element) => {
-			pot += element.bet;
-		});
-
-		return pot;
+		return ArrayUtils.sumField(this.bets.get(roomCode) ?? [], 'bet');
 	}
 
 	private announceWinner(roomCode: GameCode, ...wonPlayers: PlayerId[]): void {
 		if (wonPlayers.length == 1) {
+			const winner = wonPlayers[0];
 			this.playerManager.adjustChips(
 				roomCode,
-				wonPlayers.at(0)!,
-				this.playerManager.getChips(wonPlayers.at(0)!) + this.getPot(roomCode)
+				winner,
+				this.playerManager.getChips(winner) + this.getPot(roomCode)
 			);
 			this.flushChips(roomCode);
 			return;
@@ -207,7 +183,7 @@ export default class BetManager implements BasicManager {
 	}
 
 	private flushChips(roomCode: GameCode): void {
-		this.playerManager.getPlayersByRoom(roomCode)?.forEach((player) => {
+		this.playerManager.getPlayersByRoom(roomCode).forEach((player) => {
 			this.playerManager.adjustChips(
 				roomCode,
 				player.playerId,

@@ -2,15 +2,11 @@ import type PlayerManager from './PlayerManager.ts';
 import type BetManager from './BetManager.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { BasicManager } from './BasicManager.ts';
-import type { AppSocket } from './App.ts';
 
-export class BlindManager implements BasicManager {
+export class BlindManager {
 	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly betManager: BetManager;
-
-	private blindAmount: Map<GameCode, number> = new Map();
 
 	public constructor(
 		eventBus: QuizPokerEventBus,
@@ -22,19 +18,12 @@ export class BlindManager implements BasicManager {
 		this.betManager = betManager;
 	}
 
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	public registerSocket(socket: AppSocket, uuid: PlayerId) {
-		socket.on('PLAY_QUESTION', (roomCode, bigBlindPlayerId, bigBlindAmount) =>
-			this.setBlinds(bigBlindPlayerId, bigBlindAmount, roomCode)
-		);
-	}
-
-	private setBlinds(bigBlindPlayerId: PlayerId, bigBlindAmount: number, room: GameCode): void {
-		this.blindAmount.set(room, bigBlindAmount);
+	public setBlinds(room: GameCode, bigBlindPlayerId: PlayerId, bigBlindAmount: number): void {
 		const playingPlayers = this.playerManager.getPlayingPlayers(room);
 
-		const bigBlindPlayer = playingPlayers.find((player) => player.playerId === bigBlindPlayerId);
-		const bigBlindPlayerIndex = playingPlayers.indexOf(bigBlindPlayer!);
+		const bigBlindPlayerIndex = playingPlayers.findIndex(
+			(player) => player.playerId === bigBlindPlayerId
+		);
 
 		let smallBlindPlayerIndex = bigBlindPlayerIndex - 1;
 		if (smallBlindPlayerIndex < 0) {
@@ -43,23 +32,15 @@ export class BlindManager implements BasicManager {
 		const smallBlindPlayer = playingPlayers[smallBlindPlayerIndex];
 
 		this.betManager.addBet(room, {
-			bet: this.blindAmount.get(room)! / 2,
+			bet: bigBlindAmount / 2,
 			player_id: smallBlindPlayer.playerId
 		});
 
 		this.betManager.addBet(room, {
-			bet: this.blindAmount.get(room)!,
+			bet: bigBlindAmount,
 			player_id: bigBlindPlayerId
 		});
 
-		this.eventBus.dispatch({
-			event: {
-				type: 'BIG-BLIND-SET',
-				payload: {
-					BigBlind: bigBlindPlayerId,
-					Room: room
-				}
-			}
-		});
+		this.eventBus.emit('BIG-BLIND-SET', { bigBlind: bigBlindPlayerId, room: room });
 	}
 }
