@@ -187,7 +187,7 @@ export default class BetManager implements BasicManager {
 		}
 
 		const players = this.playerManger
-			.getPlayers()
+			.getPlayersByRoom(roomCode)
 			.filter((x) => x.status !== MemberStatus.PLEITE)
 			.map((player) => ({
 				playerId: player.playerId,
