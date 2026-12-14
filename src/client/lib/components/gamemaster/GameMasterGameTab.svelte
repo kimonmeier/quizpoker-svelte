@@ -11,6 +11,7 @@
 	} from '@client/lib/stores/GameMasterStore';
 	import { FragenPhase } from '@poker-lib/enums/FragenPhase';
 	import { playerStore } from '@client/lib/stores/PlayerStore';
+	import { BLIND_INCREASE } from '@poker-lib/GameConstants';
 
 	function updatePhase() {
 		App.getInstance().Socket.emit('CHANGE_PHASE', $gameCode!, $gameStateStore.currentPhase);
@@ -21,11 +22,8 @@
 			throw new Error('Nur während der Antwort kann ein Gewinner verkündet werden!');
 		}
 
+		// Die Blinds der nächsten Frage schlägt danach der Server mit NEXT_BLINDS vor
 		App.getInstance().Socket.emit('DRAW_WINNER', $gameCode!);
-
-		$bigBlindAmount += 100;
-		$bigBlindPlayer =
-			$playerStore.at($playerStore.indexOf($bigBlindPlayer!) + 1) ?? $playerStore.at(0)!;
 	}
 
 	function revealSchaetzungenToCrowd() {
@@ -91,7 +89,7 @@
 			textColumn="name"
 		/>
 		<br />
-		<label for="bigBlindAmount">Big Blind Amount</label>
+		<label for="bigBlindAmount">Big Blind Betrag (steigt jede Frage um {BLIND_INCREASE})</label>
 		<input
 			id="bigBlindAmount"
 			type="number"

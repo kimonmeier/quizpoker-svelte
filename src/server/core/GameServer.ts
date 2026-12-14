@@ -32,11 +32,17 @@ export class GameServer {
 		this.historyManager = new HistoryManager(server);
 		this.playerManager = new PlayerManager(this.historyManager, this.eventBus, server);
 		this.betManager = new BetManager(this.historyManager, this.eventBus, this.playerManager);
-		this.blindManager = new BlindManager(this.eventBus, this.playerManager, this.betManager);
+		this.blindManager = new BlindManager(
+			this.eventBus,
+			this.playerManager,
+			this.betManager,
+			server
+		);
 		this.controlsManager = new ControlsManager(
 			this.historyManager,
 			this.eventBus,
 			this.betManager,
+			this.blindManager,
 			this.playerManager
 		);
 		this.schaetzungManager = new SchaetzungManager(

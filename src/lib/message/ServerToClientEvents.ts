@@ -34,4 +34,7 @@ export interface ServerToClientEvents {
 	REPORT_VISIBILITY_CHANGED: (playerId: PlayerId, visible: boolean) => void;
 
 	SET_STREAMER_NAME: (name: string) => void;
+
+	/// Nur an den Gamemaster: Vorschlag für die Blinds der nächsten Frage
+	NEXT_BLINDS: (bigBlindPlayerId: PlayerId | null, bigBlindAmount: number) => void;
 }

@@ -1,75 +1,25 @@
 <script lang="ts">
 	import { App } from '@client/lib/services/GameManager';
+	import { BetActions, betStateOf, clampRaise } from '@client/lib/services/BetActions';
 	import Modal from '../modal/Modal.svelte';
-	import { minimumBet, playerWhichHasControl } from '@client/lib/stores/PlayerStore';
+	import { minimumBet } from '@client/lib/stores/PlayerStore';
 	import { currentPlayerId } from '@client/lib/stores/CredentialStore';
-	import { chipStore } from '@client/lib/stores/GameStore';
 	import GroupBox from '../groupBox/GroupBox.svelte';
 	import { schaetzungAbgegeben } from '@client/lib/stores/SchaetzungenStore';
-	import { onDestroy, onMount } from 'svelte';
-	import type { Unsubscriber } from 'svelte/store';
 	import {
 		backgroundMusicIntenseVolume,
 		backgroundMusicVolume,
 		soundEffectsVolume
 	} from '@client/lib/stores/SoundStore';
 	import { videoActivated } from '@client/lib/stores/SettingStore';
+	import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants';
 
 	export let showModal: boolean;
 
-	function fold() {
-		if (!hasControl) {
-			throw new Error('Not allowed');
-		}
-
-		App.getInstance().Socket.emit('FOLD');
-
-		close();
-	}
-
-	function check() {
-		if (!hasControl) {
-			throw new Error('Not allowed');
-		}
-
-		if ((currentChips?.bet ?? 0) != $minimumBet - 50) {
-			throw new Error('Ungültige Eingabe');
-		}
-
-		App.getInstance().Socket.emit('CHECK');
-
-		close();
-	}
-
-	function call() {
-		if (!hasControl) {
-			throw new Error('Not allowed');
-		}
-		if ((currentChips?.bet ?? 0) == $minimumBet - 50) {
-			throw new Error('Ungültige Eingabe');
-		}
-
-		App.getInstance().Socket.emit('CALL');
-
-		close();
-	}
-
-	function raise() {
-		if (!hasControl) {
-			throw new Error('Not allowed');
-		}
-
-		if (raiseTo > currentChips!.chips) {
-			raiseTo = currentChips!.chips;
-		} else if (raiseTo <= $minimumBet) {
-			raiseTo = $minimumBet;
-		} else if (raiseTo == currentChips!.bet) {
-			raiseTo = currentChips!.chips + 50;
-		}
-
-		App.getInstance().Socket.emit('RAISE', raiseTo);
-
-		close();
+	/// Führt eine Setz-Aktion aus und schliesst danach das Modal
+	function act(action: () => void) {
+		action();
+		showModal = false;
 	}
 
 	function submitSchaetzung(): void {
@@ -90,39 +40,19 @@
 		$schaetzungAbgegeben = true;
 	}
 
-	function validateBet() {
-		if (raiseTo % 50 != 0) {
-			raiseTo = Math.floor(raiseTo / 50) * 50;
-		}
+	let raiseTo = $minimumBet;
+	let schaetzung = 0;
 
-		if (raiseTo < $minimumBet) {
-			raiseTo = $minimumBet;
-		} else if (raiseTo > currentChips!.chips) {
-			raiseTo = currentChips!.chips;
+	/// Steigt der Mindest-Raise, wird der eingestellte Betrag mit angehoben
+	function raiseToAtLeast(minimum: number) {
+		if (raiseTo < minimum) {
+			raiseTo = minimum;
 		}
 	}
 
-	let raiseTo = $minimumBet;
-	let schaetzung = 0;
-	let minimumBetSubscriber: Unsubscriber | undefined = undefined;
-
-	onMount(() => {
-		minimumBetSubscriber = minimumBet.subscribe((bet) => {
-			if (raiseTo >= bet) {
-				return;
-			}
-			raiseTo = bet;
-		});
-	});
-
-	onDestroy(() => {
-		if (minimumBetSubscriber) {
-			minimumBetSubscriber();
-		}
-	});
-
-	$: currentChips = $chipStore.find((x) => x.playerId == $currentPlayerId);
-	$: hasControl = $playerWhichHasControl == $currentPlayerId;
+	$: raiseToAtLeast($minimumBet);
+	$: state = betStateOf($currentPlayerId);
+	$: currentChips = $state.chips;
 </script>
 
 <Modal bind:showModal>
@@ -152,29 +82,29 @@
 		<div class="flex flex-row w-full gap-5">
 			<button
 				class="disabled:bg-gray-700 bg-yellow-400 rounded-2xl flex-grow p-2"
-				disabled={(currentChips?.bet ?? 0) != $minimumBet - 50 || !hasControl}
-				on:click={check}
+				disabled={!$state.canCheck}
+				on:click={() => act(BetActions.check)}
 			>
 				Check
 			</button>
 			<button
 				class="disabled:bg-gray-700 bg-green-400 rounded-2xl flex-grow"
-				disabled={(currentChips?.bet ?? 0) == $minimumBet - 50 || !hasControl}
-				on:click={call}
+				disabled={!$state.canCall}
+				on:click={() => act(BetActions.call)}
 			>
 				Call
 			</button>
 			<button
 				class="disabled:bg-gray-700 bg-blue-400 rounded-2xl flex-grow p-2"
-				disabled={!hasControl}
-				on:click={raise}
+				disabled={!$state.canRaise}
+				on:click={() => act(() => BetActions.raise(raiseTo, currentChips?.chips ?? 0))}
 			>
 				Raise
 			</button>
 			<button
 				class="disabled:bg-gray-700 bg-red-400 rounded-2xl flex-grow p-2"
-				on:click={fold}
-				disabled={!hasControl}
+				on:click={() => act(BetActions.fold)}
+				disabled={!$state.hasControl}
 			>
 				Fold
 			</button>
@@ -186,13 +116,13 @@
 				bind:value={raiseTo}
 				min={$minimumBet}
 				max={currentChips?.chips ?? 0}
-				step="50"
+				step={MINIMUM_RAISE_STEP}
 			/>
 			<input
 				type="number"
 				class="font-bold bg-neutral-700 rounded-xl"
 				bind:value={raiseTo}
-				on:blur={validateBet}
+				on:blur={() => (raiseTo = clampRaise(raiseTo, currentChips?.chips ?? 0))}
 			/>
 		</div>
 	</GroupBox>

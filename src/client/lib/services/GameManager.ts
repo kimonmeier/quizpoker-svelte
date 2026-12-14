@@ -17,7 +17,7 @@ import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEven
 import type { PlayerId } from '@poker-lib/message/OpaqueTypes';
 import type { MemberAction } from '@poker-lib/enums/MemberAction';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase';
-import { streamerName } from '../stores/GameMasterStore';
+import { bigBlindAmount, bigBlindPlayer, streamerName } from '../stores/GameMasterStore';
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -97,7 +97,8 @@ export class App {
 			)
 			.on('SET_STREAMER_NAME', (name) => {
 				streamerName.set(name);
-			});
+			})
+			.on('NEXT_BLINDS', (playerId, amount) => this.nextBlinds(playerId, amount));
 
 		socket.io.on('reconnect', (attempt) =>
 			console.log(`Attempt to reconnect for the ${attempt} time!`)
@@ -138,6 +139,12 @@ export class App {
 	private givePlayerControl(playerId: PlayerId, minimumBets: number): void {
 		playerWhichHasControl.set(playerId);
 		minimumBet.set(minimumBets);
+	}
+
+	private nextBlinds(playerId: PlayerId | null, amount: number): void {
+		bigBlindAmount.set(amount);
+		// Das Auswahlfeld vergleicht Objekte, daher den Eintrag aus dem playerStore nehmen
+		bigBlindPlayer.set(get(playerStore).find((x) => x.id == playerId) ?? null);
 	}
 
 	private takePlayerControl(): void {

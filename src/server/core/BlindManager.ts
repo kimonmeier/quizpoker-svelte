@@ -2,23 +2,47 @@ import type PlayerManager from './PlayerManager.ts';
 import type BetManager from './BetManager.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
+import type { AppServer } from './SocketTypes.ts';
+import { BLIND_INCREASE } from '@poker-lib/GameConstants.ts';
+
+type Blinds = { bigBlindPlayerId: PlayerId; amount: number };
 
 export class BlindManager {
 	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly betManager: BetManager;
+	private readonly server: AppServer;
+
+	/// Die Blinds der aktuellen bzw. letzten Frage pro Raum
+	private blinds: Map<GameCode, Blinds> = new Map();
 
 	public constructor(
 		eventBus: QuizPokerEventBus,
 		playerManager: PlayerManager,
-		betManager: BetManager
+		betManager: BetManager,
+		server: AppServer
 	) {
 		this.eventBus = eventBus;
 		this.playerManager = playerManager;
 		this.betManager = betManager;
+		this.server = server;
+
+		// Läuft nach der Auszahlung im BetManager, die Chips sind also schon verteilt
+		this.eventBus.on('PLAYER-WON-ROUND', ({ room }) => this.suggestNextBlinds(room));
 	}
 
-	public setBlinds(room: GameCode, bigBlindPlayerId: PlayerId, bigBlindAmount: number): void {
+	/// Der Big Blind der aktuellen Frage, 0 vor der ersten Frage
+	public getBigBlind(room: GameCode): number {
+		return this.blinds.get(room)?.amount ?? 0;
+	}
+
+	/// Der kleinste Big Blind, den die nächste Frage haben darf
+	private getMinimumNextBigBlind(room: GameCode): number {
+		const lastBlinds = this.blinds.get(room);
+		return lastBlinds ? lastBlinds.amount + BLIND_INCREASE : 0;
+	}
+
+	public setBlinds(room: GameCode, bigBlindPlayerId: PlayerId, requestedAmount: number): void {
 		const playingPlayers = this.playerManager.getPlayingPlayers(room);
 
 		// Mit weniger als zwei Spielern gibt es keine Setzrunde
@@ -43,6 +67,11 @@ export class BlindManager {
 			(bigBlindPlayerIndex - 1 + playingPlayers.length) % playingPlayers.length;
 		const smallBlindPlayer = playingPlayers[smallBlindPlayerIndex];
 
+		// Die Blinds steigen mit jeder Frage. Der Gamemaster kann sie stärker erhöhen,
+		// aber nicht senken.
+		const bigBlindAmount = Math.max(requestedAmount, this.getMinimumNextBigBlind(room));
+		this.blinds.set(room, { bigBlindPlayerId, amount: bigBlindAmount });
+
 		this.betManager.addBet(room, {
 			bet: bigBlindAmount / 2,
 			player_id: smallBlindPlayer.playerId
@@ -54,5 +83,30 @@ export class BlindManager {
 		});
 
 		this.eventBus.emit('BIG-BLIND-SET', { bigBlind: bigBlindPlayerId, room: room });
+	}
+
+	/// Schlägt dem Gamemaster die Blinds der nächsten Frage vor: der Big Blind wandert zum
+	/// nächsten Spieler mit Chips und steigt um BLIND_INCREASE
+	private suggestNextBlinds(room: GameCode): void {
+		const lastBlinds = this.blinds.get(room);
+		if (!lastBlinds) {
+			return;
+		}
+
+		const seats = this.playerManager.getSeatOrder(room);
+		const lastIndex = seats.findIndex((x) => x.playerId == lastBlinds.bigBlindPlayerId);
+
+		let nextBigBlindPlayerId: PlayerId | null = null;
+		for (let i = 1; i <= seats.length; i++) {
+			const player = seats[(lastIndex + i) % seats.length];
+			if (this.playerManager.getChips(player.playerId) > 0) {
+				nextBigBlindPlayerId = player.playerId;
+				break;
+			}
+		}
+
+		this.server
+			.to('game-master-' + room)
+			.emit('NEXT_BLINDS', nextBigBlindPlayerId, this.getMinimumNextBigBlind(room));
 	}
 }

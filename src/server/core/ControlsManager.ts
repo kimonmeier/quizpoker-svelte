@@ -1,6 +1,7 @@
 import type PlayerManager from './PlayerManager.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type BetManager from './BetManager.ts';
+import type { BlindManager } from './BlindManager.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
@@ -11,6 +12,7 @@ export class ControlsManager {
 	private readonly historyManager: HistoryManager;
 	private readonly playerManager: PlayerManager;
 	private readonly betManager: BetManager;
+	private readonly blindManager: BlindManager;
 	private readonly eventBus: QuizPokerEventBus;
 
 	private currentPlayerInControl: Map<GameCode, PlayerId | null> = new Map();
@@ -21,11 +23,13 @@ export class ControlsManager {
 		historyManager: HistoryManager,
 		eventBus: QuizPokerEventBus,
 		betManager: BetManager,
+		blindManager: BlindManager,
 		playerManager: PlayerManager
 	) {
 		this.historyManager = historyManager;
 		this.eventBus = eventBus;
 		this.betManager = betManager;
+		this.blindManager = blindManager;
 		this.playerManager = playerManager;
 
 		this.eventBus.on('BIG-BLIND-SET', ({ room, bigBlind }) => {
@@ -41,6 +45,13 @@ export class ControlsManager {
 
 			this.giveControlsToLastPlayerToBet(room);
 		});
+	}
+
+	/// Auf diesen Betrag muss ein Raise mindestens erhöhen: den höchsten Einsatz plus den
+	/// Big Blind der Frage. Steigt der Big Blind, steigt also auch der Mindest-Raise.
+	public getMinimumRaiseTo(room: GameCode): number {
+		const raiseStep = Math.max(MINIMUM_RAISE_STEP, this.blindManager.getBigBlind(room));
+		return this.betManager.getHighestBet(room) + raiseStep;
 	}
 
 	public getPlayerInControl(room: GameCode): PlayerId | null {
@@ -100,7 +111,7 @@ export class ControlsManager {
 			room,
 			'GIVE_PLAYER_CONTROLS',
 			playerId,
-			this.betManager.getHighestBet(room) + MINIMUM_RAISE_STEP
+			this.getMinimumRaiseTo(room)
 		);
 	}
 

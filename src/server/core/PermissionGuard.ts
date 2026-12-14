@@ -6,7 +6,6 @@ import type { AppSocket } from './SocketTypes.ts';
 import type PlayerManager from './PlayerManager.ts';
 import type { ControlsManager } from './ControlsManager.ts';
 import type BetManager from './BetManager.ts';
-import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants.ts';
 
 type EventName = keyof ClientToServerEvents;
 
@@ -124,17 +123,15 @@ export class PermissionGuard {
 			return 'Ungültiger Betrag';
 		}
 
-		const highestBet = this.betManager.getHighestBet(
-			this.playerManager.getRoomCodeByPlayerId(uuid)
-		);
+		const room = this.playerManager.getRoomCodeByPlayerId(uuid);
 
-		if (valueRaisedTo <= highestBet) {
+		if (valueRaisedTo <= this.betManager.getHighestBet(room)) {
 			return 'Ein Raise muss über dem höchsten Einsatz liegen';
 		}
 
-		// Unter dem Mindestschritt ist nur ein All-in erlaubt
+		// Unter dem Mindest-Raise ist nur ein All-in erlaubt
 		const isAllIn = valueRaisedTo >= this.playerManager.getChips(uuid);
-		if (valueRaisedTo < highestBet + MINIMUM_RAISE_STEP && !isAllIn) {
+		if (valueRaisedTo < this.controlsManager.getMinimumRaiseTo(room) && !isAllIn) {
 			return 'Raise liegt unter dem Mindesteinsatz';
 		}
 
