@@ -49,7 +49,9 @@
 		{#if $streamerName}
 			<iframe
 				id="twitch-chat"
-				src="https://chatis.is2511.com/v2/?channel={$streamerName}&animate=true&size=1&font=5&shadow=3"
+				src="https://chatis.is2511.com/v2/?channel={encodeURIComponent(
+					$streamerName
+				)}&animate=true&size=1&font=5&shadow=3"
 				class="w-full h-full rounded-t-3xl"
 				title="Chat"
 			/>

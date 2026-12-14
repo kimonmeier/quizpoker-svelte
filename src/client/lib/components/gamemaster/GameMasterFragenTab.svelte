@@ -12,6 +12,42 @@
 	import { gameCode } from '@client/lib/stores/GameStore';
 	import { NumberUtils } from '@poker-lib/utils/NumberUtils';
 
+	function validate(frage: Frage): string | null {
+		if (!frage.answer) {
+			return 'Antwort fehlt';
+		}
+
+		if (!Number.isFinite(NumberUtils.parseAnswer(frage.answer))) {
+			return 'Antwort ist keine Zahl: ' + frage.answer;
+		}
+
+		if (!frage.hinweis_1) {
+			return 'Hinweis 1 fehlt';
+		}
+
+		if (!frage.hinweis_2) {
+			return 'Hinweis 2 fehlt';
+		}
+
+		if (!$bigBlindPlayer) {
+			return 'Kein Big Blind Spieler gewählt';
+		}
+
+		return null;
+	}
+
+	async function importFragen() {
+		try {
+			const fragen = JSON.parse(await navigator.clipboard.readText());
+			if (!Array.isArray(fragen)) {
+				throw new Error('Keine Liste von Fragen');
+			}
+			$gameMasterFrage = fragen;
+		} catch (error) {
+			alert('Import fehlgeschlagen: ' + (error instanceof Error ? error.message : error));
+		}
+	}
+
 	const config: DataTableConfig<Frage>[] = [
 		{
 			column: 'frage',
@@ -42,24 +78,15 @@
 		{
 			type: ConfigType.Button,
 			onClick: (frage: Frage) => {
-				if (!frage.answer) {
-					throw new Error('Antwort fehlt');
+				// Vorher wurden hier Exceptions geworfen, die nur in der Konsole landeten
+				const error = validate(frage);
+				if (error) {
+					alert(error);
+					return;
 				}
 
-				if (!Number.isFinite(NumberUtils.parseAnswer(frage.answer))) {
-					throw new Error('Antwort ist keine Zahl: ' + frage.answer);
-				}
-
-				if (!frage.hinweis_1) {
-					throw new Error('Hinweis 1 fehlt');
-				}
-
-				if (!frage.hinweis_2) {
-					throw new Error('Hinweis 2 fehlt');
-				}
-
-				if (!$bigBlindPlayer) {
-					throw new Error('Kein BigBlindPlayer gesetzt');
+				if (!frage.answer || !frage.hinweis_1 || !frage.hinweis_2 || !$bigBlindPlayer) {
+					return;
 				}
 
 				$currentGameMasterFrage = frage;
@@ -90,11 +117,7 @@
 		>
 			Exportieren
 		</button>
-		<button
-			class="bg-blue-400 border-black rounded-3xl p-3"
-			on:click={() =>
-				navigator.clipboard.readText().then((json) => ($gameMasterFrage = JSON.parse(json)))}
-		>
+		<button class="bg-blue-400 border-black rounded-3xl p-3" on:click={importFragen}>
 			Importieren
 		</button>
 	</div>

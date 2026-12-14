@@ -19,7 +19,8 @@
 
 	function announceWinner() {
 		if ($gameStateStore.currentPhase != FragenPhase.ANTWORT) {
-			throw new Error('Nur während der Antwort kann ein Gewinner verkündet werden!');
+			alert('Nur während der Antwort kann ein Gewinner verkündet werden!');
+			return;
 		}
 
 		// Die Blinds der nächsten Frage schlägt danach der Server mit NEXT_BLINDS vor

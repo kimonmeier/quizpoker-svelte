@@ -6,7 +6,7 @@
 	export { className as class };
 
 	export let textColumn: keyof T | undefined = undefined;
-	export let value: T;
+	export let value: T | null;
 	export let items: T[];
 	export let id: string | undefined = undefined;
 	export let allowEmpty: boolean = false;
