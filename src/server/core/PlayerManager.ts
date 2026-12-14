@@ -181,6 +181,11 @@ export default class PlayerManager implements BasicManager {
 		return this.getSeatOrder(roomCode).filter((x) => x.status == MemberStatus.ON);
 	}
 
+	/// Ob die ID schon als Spieler, Gamemaster oder Zuschauer in einem Raum ist
+	public isInAnyRoom(playerId: PlayerId): boolean {
+		return Array.from(this.rooms.values()).some((playerIds) => playerIds.includes(playerId));
+	}
+
 	public getRoomCodeByPlayerId(playerId: PlayerId): GameCode {
 		for (const [roomCode, playerIds] of this.rooms.entries()) {
 			if (playerIds.includes(playerId)) {

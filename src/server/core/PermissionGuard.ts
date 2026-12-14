@@ -32,6 +32,11 @@ export class PermissionGuard implements BasicManager {
 		this.betManager = betManager;
 
 		this.rules = {
+			// Jede Verbindung darf genau einem Raum beitreten. Ein zweiter Login würde die Chips
+			// zurücksetzen, und doppelte Einträge im Raum würden bei Side-Pots doppelt zählen.
+			PLAYER_CONNECTING: (_, uuid) => this.notInRoomYet(uuid),
+			GAME_MASTER_CONNECTING: (_, uuid) => this.notInRoomYet(uuid),
+			PUBLIC_CONNECTING: (_, uuid) => this.notInRoomYet(uuid),
 			RAISE: (_, uuid, [valueRaisedTo]) => this.onTurn(uuid) ?? this.raise(uuid, valueRaisedTo),
 			CALL: (_, uuid) => this.onTurn(uuid),
 			CHECK: (_, uuid) => this.onTurn(uuid),
@@ -92,6 +97,10 @@ export class PermissionGuard implements BasicManager {
 		return this.playerManager.getPlayerByUuid(playerId as PlayerId)?.roomCode === room
 			? null
 			: 'Spieler ist nicht in diesem Raum';
+	}
+
+	private notInRoomYet(uuid: PlayerId): string | null {
+		return this.playerManager.isInAnyRoom(uuid) ? 'Verbindung ist bereits in einem Raum' : null;
 	}
 
 	private onTurn(uuid: PlayerId): string | null {
