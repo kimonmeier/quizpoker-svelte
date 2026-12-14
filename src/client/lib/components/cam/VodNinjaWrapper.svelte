@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { UrlUtils } from '@poker-lib/utils/UrlUtils';
 
 	let className = '';
 	export { className as class };
 	export let url: string | null | undefined;
 </script>
 
-{#if url}
+<!-- Nur https-Links einbetten, ein javascript:-Link würde sonst Code auf dieser Seite ausführen -->
+{#if UrlUtils.sanitizeHttpsUrl(url)}
 	<iframe
 		allow="autoplay;fullscreen;"
 		class="rounded-t-2xl aspect-video {className}"

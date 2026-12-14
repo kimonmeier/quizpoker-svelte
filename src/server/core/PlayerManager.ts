@@ -1,5 +1,6 @@
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import StringHelper from '@poker-lib/utils/StringUtils.ts';
+import { UrlUtils } from '@poker-lib/utils/UrlUtils.ts';
 import type { Player } from '@server/entities/Player.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { HistoryManager } from './HistoryManager.ts';
@@ -66,7 +67,7 @@ export default class PlayerManager implements BasicManager {
 		socket
 			.on('disconnect', () => this.disconnectPlayer(uuid))
 			.on('PLAYER_CONNECTING', (name, link, room, callback) =>
-				callback(this.connectPlayer(socket, uuid, room, name, link))
+				callback(this.connectPlayer(socket, uuid, room, name, UrlUtils.sanitizeHttpsUrl(link)))
 			)
 			.on('PUBLIC_CONNECTING', (roomCode) => {
 				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
@@ -81,7 +82,11 @@ export default class PlayerManager implements BasicManager {
 				const roomCode = StringHelper.generateRandomString(12) as GameCode;
 
 				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
-				this.historyManager.SendAndSaveToHistory(roomCode, 'GAMEMASTER_LOGIN', link);
+				this.historyManager.SendAndSaveToHistory(
+					roomCode,
+					'GAMEMASTER_LOGIN',
+					UrlUtils.sanitizeHttpsUrl(link)
+				);
 				this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
 
 				socket.join(roomCode);
