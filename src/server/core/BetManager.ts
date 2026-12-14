@@ -191,5 +191,9 @@ export default class BetManager {
 			);
 			this.clearBetFromPlayer(roomCode, player.playerId);
 		});
+
+		// Nach der Auszahlung beginnt die nächste Frage mit einem leeren Pot
+		this.bets.set(roomCode, []);
+		this.historyManager.SendAndSaveToHistory(roomCode, 'CHANGE_POT', 0);
 	}
 }

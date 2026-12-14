@@ -68,6 +68,10 @@ export class GameServer {
 
 		socket
 			.on('disconnect', () => {
+				if (!player.isInAnyRoom(id)) {
+					return;
+				}
+
 				// Die Einsätze zuerst entfernen, solange der Raum des Spielers noch bekannt ist
 				bet.clearBetFromPlayer(roomOf(id), id);
 				player.disconnect(id);

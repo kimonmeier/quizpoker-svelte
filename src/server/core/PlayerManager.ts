@@ -32,12 +32,9 @@ export default class PlayerManager {
 		this.eventBus.on('NEXT-QUESTION', ({ room }) => this.resetStatusForNextQuestion(room));
 	}
 
+	/// Pleite Spieler, denen der Gamemaster wieder Chips gegeben hat, spielen wieder mit
 	private resetStatusForNextQuestion(roomCode: GameCode): void {
 		this.getPlayersByRoom(roomCode).forEach((player) => {
-			if (player.status == MemberStatus.PLEITE) {
-				return;
-			}
-
 			const chips = this.getChips(player.playerId);
 			player.status = chips == 0 ? MemberStatus.PLEITE : MemberStatus.ON;
 

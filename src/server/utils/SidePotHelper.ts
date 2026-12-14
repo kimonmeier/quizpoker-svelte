@@ -38,11 +38,7 @@ export abstract class SidePotHelper {
 			const potWinners = winningPlayerIds.filter((playerId) => sidePot.players.includes(playerId));
 
 			if (potWinners.length > 0) {
-				const chipsPerWinner = sidePot.totalAmount / potWinners.length;
-
-				for (const winner of potWinners) {
-					results[winner] = (results[winner] || 0) + chipsPerWinner;
-				}
+				SidePotHelper.split(results, sidePot.totalAmount, potWinners);
 			} else {
 				const playingPlayersOfSidePot = sidePot.players.filter(
 					(x) => playingPlayerId.find((z) => z == x) != null
@@ -50,16 +46,10 @@ export abstract class SidePotHelper {
 
 				// Handle side pots with no winners and no playing pot payer (distribute to winner)
 				if (playingPlayersOfSidePot.length == 0) {
-					const chipsPerWinner = sidePot.totalAmount / winningPlayerIds.length;
-					for (const winner of winningPlayerIds) {
-						results[winner] = (results[winner] || 0) + chipsPerWinner;
-					}
+					SidePotHelper.split(results, sidePot.totalAmount, winningPlayerIds);
 					// Handle side pots with no winner but the pot payer are still playing (giving back the coins)
 				} else {
-					const chipsPerPlayer = sidePot.totalAmount / playingPlayersOfSidePot.length;
-					for (const player of playingPlayersOfSidePot) {
-						results[player] = (results[player] || 0) + chipsPerPlayer;
-					}
+					SidePotHelper.split(results, sidePot.totalAmount, playingPlayersOfSidePot);
 				}
 			}
 		}
@@ -71,5 +61,26 @@ export abstract class SidePotHelper {
 		});
 
 		return array;
+	}
+
+	/// Teilt einen Pot in ganzen Chips auf. Der Rest geht an die ersten Spieler, wie beim
+	/// Poker der Odd Chip. Vorher entstanden bei geteilten Pots Chips mit Nachkommastellen.
+	private static split(
+		results: { [playerId: PlayerId]: number },
+		amount: number,
+		playerIds: PlayerId[]
+	): void {
+		if (playerIds.length == 0) {
+			return;
+		}
+
+		const share = Math.floor(amount / playerIds.length);
+		let remainder = amount - share * playerIds.length;
+
+		for (const playerId of playerIds) {
+			const extra = Math.min(1, Math.max(0, remainder));
+			remainder -= extra;
+			results[playerId] = (results[playerId] || 0) + share + extra;
+		}
 	}
 }

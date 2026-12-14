@@ -21,14 +21,26 @@ export class BlindManager {
 	public setBlinds(room: GameCode, bigBlindPlayerId: PlayerId, bigBlindAmount: number): void {
 		const playingPlayers = this.playerManager.getPlayingPlayers(room);
 
-		const bigBlindPlayerIndex = playingPlayers.findIndex(
+		// Mit weniger als zwei Spielern gibt es keine Setzrunde
+		if (playingPlayers.length < 2) {
+			console.warn('Zu wenige Spieler für Blinds:', room);
+			return;
+		}
+
+		let bigBlindPlayerIndex = playingPlayers.findIndex(
 			(player) => player.playerId === bigBlindPlayerId
 		);
 
-		let smallBlindPlayerIndex = bigBlindPlayerIndex - 1;
-		if (smallBlindPlayerIndex < 0) {
-			smallBlindPlayerIndex = playingPlayers.length - 1;
+		// Ist der gewählte Spieler pleite, übernimmt der erste Spieler, der noch mitspielt.
+		// Sonst würde der Big Blind von einem Spieler ohne Chips gesetzt.
+		if (bigBlindPlayerIndex < 0) {
+			console.warn('Big Blind Spieler spielt nicht mit, nehme den ersten Spieler:', room);
+			bigBlindPlayerIndex = 0;
+			bigBlindPlayerId = playingPlayers[0].playerId;
 		}
+
+		const smallBlindPlayerIndex =
+			(bigBlindPlayerIndex - 1 + playingPlayers.length) % playingPlayers.length;
 		const smallBlindPlayer = playingPlayers[smallBlindPlayerIndex];
 
 		this.betManager.addBet(room, {
