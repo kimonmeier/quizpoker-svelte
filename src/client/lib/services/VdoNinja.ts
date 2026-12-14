@@ -3,17 +3,35 @@
 /// Doku: https://docs.vdo.ninja/advanced-settings
 const BASE_URL = 'https://vdo.ninja/';
 
-/// Sender: die eigene Kamera, ohne Auswahl von Bildschirmfreigabe und ohne Start-Button
-const PUSH_PARAMS = ['webcam', 'autostart', 'cleanoutput'];
+/// Meshcast schickt das Bild über einen Server von VDO.Ninja, der es an alle Empfänger
+/// verteilt. Der Sender kodiert dann nur noch einmal statt einmal pro Empfänger, das ist der
+/// grösste Hebel gegen CPU-Last beim Senden. Kostet etwas Latenz, und das Bild läuft über
+/// fremde Server. Auf false setzen, um wieder direkt (Peer-to-Peer) zu senden.
+/// https://docs.vdo.ninja/advanced-settings/meshcast-parameters/and-meshcast
+const USE_MESHCAST = true;
 
-/// Empfänger: nur das Bild, ohne Bedienelemente
+/// Sender: die eigene Kamera, ohne Auswahl von Bildschirmfreigabe und ohne Start-Button
+const PUSH_PARAMS = [
+	'webcam',
+	'autostart',
+	'cleanoutput',
+	// 720p reicht für die Kacheln im Overlay, 1080p kostet deutlich mehr beim Kodieren
+	'quality=1',
+	'maxframerate=30',
+	// Obergrenze pro ausgehendem Stream in kbps, kein Empfänger bekommt mehr
+	'maxvideobitrate=2500',
+	...(USE_MESHCAST ? ['meshcast'] : [])
+];
+
+/// Empfänger: nur das Bild, ohne Bedienelemente und ohne Ton
 const VIEW_PARAMS = [
 	'cleanoutput',
 	'transparent',
 	'as',
-	'videobitrate=6000',
-	'deafen',
-	'noaudioprocessing'
+	// Ton wird nicht gebraucht, das spart das Dekodieren
+	'noaudio',
+	// H264 wird meist von der Hardware dekodiert
+	'codec=h264'
 ];
 
 function buildUrl(mode: 'push' | 'view', streamId: string, params: string[]): string {
