@@ -57,10 +57,7 @@ export class ControlsManager implements BasicManager {
 					return;
 				}
 
-				this.givePlayerControls(
-					event.payload.Room,
-					this.lastPlayerToBet.get(event.payload.Room)!
-				);
+				this.givePlayerControls(event.payload.Room, this.lastPlayerToBet.get(event.payload.Room)!);
 				this.lastPlayerToBet.set(
 					event.payload.Room,
 					this.currentPlayerInControl.get(event.payload.Room)!
