@@ -9,7 +9,6 @@
 	import { gameCode } from '@client/lib/stores/GameStore';
 
 	let errors: string | undefined;
-	let link: string;
 	let username: string;
 	let roomCode: GameCode;
 	let isLoading: boolean;
@@ -33,7 +32,7 @@
 			if ($page.url.searchParams.has('gamemaster')) {
 				App.getInstance()
 					.Socket.timeout(1000)
-					.emit('GAME_MASTER_CONNECTING', username, link, (error, playerId, roomCode) => {
+					.emit('GAME_MASTER_CONNECTING', username, (error, playerId, roomCode) => {
 						currentPlayerId.set(playerId!);
 						isLoggedIn.set(true);
 						gameCode.set(roomCode);
@@ -43,7 +42,7 @@
 			} else {
 				App.getInstance()
 					.Socket.timeout(1000)
-					.emit('PLAYER_CONNECTING', username, link, roomCode, (error, playerId) => {
+					.emit('PLAYER_CONNECTING', username, roomCode, (error, playerId) => {
 						currentPlayerId.set(playerId!);
 						isLoggedIn.set(true);
 
@@ -101,16 +100,6 @@
 					id="usernameInput"
 					disabled={isLoading}
 					bind:value={username}
-					type="text"
-				/>
-			</div>
-			<div class="flex flex-col px-2 py-1">
-				<label class="font-bold mb-2" for="usernameInput">Webcam Link:</label>
-				<input
-					class="rounded bg-gray-600"
-					id="usernameInput"
-					disabled={isLoading}
-					bind:value={link}
 					type="text"
 				/>
 			</div>

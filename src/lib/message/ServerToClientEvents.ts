@@ -5,7 +5,8 @@ import type { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { PlayerId } from './OpaqueTypes.ts';
 
 export interface ServerToClientEvents {
-	PLAYER_JOINED: (playerId: PlayerId, name: string, link: string) => void;
+	/// streamId ist die VDO.Ninja Stream-ID der Kamera des Spielers
+	PLAYER_JOINED: (playerId: PlayerId, name: string, streamId: string) => void;
 
 	PLAYER_LEFT: (playerId: PlayerId) => void;
 
@@ -29,7 +30,7 @@ export interface ServerToClientEvents {
 
 	TAKE_PLAYER_CONTROLS: (playerId: PlayerId) => void;
 
-	GAMEMASTER_LOGIN: (link: string) => void;
+	GAMEMASTER_LOGIN: (streamId: string) => void;
 
 	CHANGE_GAME_PHASE: (phase: GamePhase) => void;
 

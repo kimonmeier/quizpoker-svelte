@@ -4,7 +4,7 @@ import type { PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 export interface PlayerModel {
 	id: PlayerId;
 	name: string;
-	link: string;
+	streamId: string;
 	playerStatus: MemberStatus;
 	isOnPage: boolean;
 }

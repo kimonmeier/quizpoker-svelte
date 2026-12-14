@@ -1,20 +1,31 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
-	import { UrlUtils } from '@poker-lib/utils/UrlUtils';
+	import { pushUrl, viewUrl } from '@client/lib/services/VdoNinja';
 
 	let className = '';
 	export { className as class };
-	export let url: string | null | undefined;
+	/// VDO.Ninja Stream-ID, vom Server vergeben
+	export let streamId: string | null | undefined;
+	/// true: die eigene Kamera senden (mit Vorschau), false: eine fremde Kamera anzeigen
+	export let publish = false;
 </script>
 
-<!-- Nur https-Links einbetten, ein javascript:-Link würde sonst Code auf dieser Seite ausführen -->
-{#if UrlUtils.sanitizeHttpsUrl(url)}
-	<iframe
-		allow="autoplay;fullscreen;"
-		class="rounded-t-2xl aspect-video {className}"
-		src="{url}&cleanoutput&transparent&as&videobitrate=6000&deafen&noaudioprocessing"
-		title="Kamera"
-	/>
+{#if streamId}
+	{#if publish}
+		<iframe
+			allow="camera; microphone; autoplay; fullscreen"
+			class="rounded-t-2xl aspect-video {className}"
+			src={pushUrl(streamId)}
+			title="Eigene Kamera"
+		/>
+	{:else}
+		<iframe
+			allow="autoplay; fullscreen"
+			class="rounded-t-2xl aspect-video {className}"
+			src={viewUrl(streamId)}
+			title="Kamera"
+		/>
+	{/if}
 {:else}
 	<div class="rounded-t-3xl aspect-video flex items-center justify-center h-full w-full">
 		<Icon icon="mdi:camera-off" height="80px" />

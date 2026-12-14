@@ -1,6 +1,6 @@
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import StringHelper from '@poker-lib/utils/StringUtils.ts';
-import { UrlUtils } from '@poker-lib/utils/UrlUtils.ts';
+import { randomUUID } from 'node:crypto';
 import type { Player } from '@server/entities/Player.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { HistoryManager } from './HistoryManager.ts';
@@ -66,8 +66,8 @@ export default class PlayerManager implements BasicManager {
 	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
 		socket
 			.on('disconnect', () => this.disconnectPlayer(uuid))
-			.on('PLAYER_CONNECTING', (name, link, room, callback) =>
-				callback(this.connectPlayer(socket, uuid, room, name, UrlUtils.sanitizeHttpsUrl(link)))
+			.on('PLAYER_CONNECTING', (name, room, callback) =>
+				callback(this.connectPlayer(socket, uuid, room, name))
 			)
 			.on('PUBLIC_CONNECTING', (roomCode) => {
 				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
@@ -78,20 +78,22 @@ export default class PlayerManager implements BasicManager {
 			.on('UPDATE_PLAYER_CHIPS', (roomCode, playerId, chips) =>
 				this.adjustChips(roomCode, playerId, chips)
 			)
-			.on('GAME_MASTER_CONNECTING', (twitchName, link, callback) => {
+			.on('GAME_MASTER_CONNECTING', (twitchName, callback) => {
 				const roomCode = StringHelper.generateRandomString(12) as GameCode;
 
 				this.rooms.set(roomCode, [...(this.rooms.get(roomCode) ?? []), uuid]);
-				this.historyManager.SendAndSaveToHistory(
-					roomCode,
-					'GAMEMASTER_LOGIN',
-					UrlUtils.sanitizeHttpsUrl(link)
-				);
-				this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
 
+				// Zuerst beitreten, damit der Gamemaster seine eigene Stream-ID auch selbst bekommt
 				socket.join(roomCode);
 				socket.join('game-master-' + roomCode);
 				this.gameMasters.set(roomCode, socket.id);
+
+				this.historyManager.SendAndSaveToHistory(
+					roomCode,
+					'GAMEMASTER_LOGIN',
+					this.createStreamId()
+				);
+				this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
 
 				callback(uuid, roomCode);
 			});
@@ -101,13 +103,13 @@ export default class PlayerManager implements BasicManager {
 		socket: AppSocket,
 		playerId: PlayerId,
 		roomCode: GameCode,
-		name: string,
-		link: string
+		name: string
 	): PlayerId {
+		const streamId = this.createStreamId();
 		this.players.set(playerId, {
 			playerId: playerId,
 			name: name,
-			link: link,
+			streamId: streamId,
 			roomCode: roomCode,
 			status: MemberStatus.ON
 		});
@@ -120,12 +122,18 @@ export default class PlayerManager implements BasicManager {
 		this.historyManager.PublishHistory(socket, roomCode);
 
 		this.chips.set(playerId, 10_000);
-		this.historyManager.SendAndSaveToHistory(roomCode, 'PLAYER_JOINED', playerId, name, link);
+		this.historyManager.SendAndSaveToHistory(roomCode, 'PLAYER_JOINED', playerId, name, streamId);
 
 		console.log('Player connected', playerId, roomCode, name);
 		console.log('Rooms:', socket.rooms);
 
 		return playerId;
+	}
+
+	/// Zufällige VDO.Ninja Stream-ID. Wer die ID kennt, kann die Kamera ansehen,
+	/// deshalb kryptografisch zufällig und nicht erratbar.
+	private createStreamId(): string {
+		return randomUUID().replaceAll('-', '');
 	}
 
 	private disconnectPlayer(playerId: PlayerId): void {

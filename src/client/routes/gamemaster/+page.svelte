@@ -5,6 +5,8 @@
 	import Tabs from '@client/lib/components/tabs/Tabs.svelte';
 	import type { TabInfo } from '@client/lib/components/tabs/Tabs.types';
 	import { GameMasterTabPages } from '@client/lib/models/GameMasterTabs';
+	import VodNinjaWrapper from '@client/lib/components/cam/VodNinjaWrapper.svelte';
+	import { gameMasterStreamId } from '@client/lib/stores/CredentialStore';
 
 	let tabs: TabInfo<GameMasterTabPages>[] = [
 		{
@@ -25,4 +27,10 @@
 	];
 </script>
 
+<div class="flex flex-row items-center gap-3 p-2">
+	<div class="w-64">
+		<VodNinjaWrapper streamId={$gameMasterStreamId} publish />
+	</div>
+	<span class="text-sm text-gray-400">Deine Kamera</span>
+</div>
 <Tabs items={tabs} activeTabValue={GameMasterTabPages.Player}></Tabs>

@@ -1,6 +1,6 @@
 import { goto, invalidateAll } from '$app/navigation';
 import { minimumBet, playerStore, playerWhichHasControl } from '../stores/PlayerStore';
-import { gameMasterUrl } from '../stores/CredentialStore';
+import { gameMasterStreamId } from '../stores/CredentialStore';
 import { get } from 'svelte/store';
 import { chipStore, gamePot, gameStateStore } from '../stores/GameStore';
 import { schaetzungStore } from '../stores/SchaetzungenStore';
@@ -84,9 +84,9 @@ export class App {
 
 	private registerHandlers(socket: AppSocket) {
 		socket
-			.on('PLAYER_JOINED', (id, name, link) => this.playerJoined(id, name, link))
+			.on('PLAYER_JOINED', (id, name, streamId) => this.playerJoined(id, name, streamId))
 			.on('PLAYER_LEFT', (id) => this.playerLeft(id))
-			.on('GAMEMASTER_LOGIN', (url) => this.gameMasterLogin(url))
+			.on('GAMEMASTER_LOGIN', (streamId) => this.gameMasterLogin(streamId))
 			.on('CHIPS_CHANGED', (id, chips) => this.changeChips(id, chips))
 			.on('BET_CHANGED', (id, bet) => this.changeBet(id, bet))
 			.on('STATUS_CHANGED', (id, status) => this.changePlayerStatus(id, status))
@@ -112,11 +112,11 @@ export class App {
 		socket.io.on('error', (err) => console.log('Error occured', err));
 	}
 
-	private playerJoined(playerId: PlayerId, name: string, link: string): void {
+	private playerJoined(playerId: PlayerId, name: string, streamId: string): void {
 		playerStore.addPlayer({
 			id: playerId,
 			name: name,
-			link: link,
+			streamId: streamId,
 			playerStatus: MemberStatus.ON,
 			isOnPage: true
 		});
@@ -126,8 +126,8 @@ export class App {
 		playerStore.removePlayer(playerId);
 	}
 
-	private gameMasterLogin(url: string): void {
-		gameMasterUrl.set(url);
+	private gameMasterLogin(streamId: string): void {
+		gameMasterStreamId.set(streamId);
 	}
 
 	private changeChips(playerId: PlayerId, chips: number): void {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { gameMasterUrl } from '@client/lib/stores/CredentialStore';
+	import { gameMasterStreamId } from '@client/lib/stores/CredentialStore';
 	import VodNinjaWrapper from '../cam/VodNinjaWrapper.svelte';
 	import { gamePot, gameStateStore } from '@client/lib/stores/GameStore';
 	import Frage from './Frage.svelte';
@@ -8,7 +8,10 @@
 
 <div class="w-full h-full grid grid-cols-3 grid-rows-5 gap-y-5 overflow-hidden py-5">
 	<div class="flex w-full h-full justify-center items-center">
-		<VodNinjaWrapper url={$gameMasterUrl} class="w-[90%] shadow-lg shadow-black rounded-b-2xl" />
+		<VodNinjaWrapper
+			streamId={$gameMasterStreamId}
+			class="w-[90%] shadow-lg shadow-black rounded-b-2xl"
+		/>
 	</div>
 	<div
 		class="rounded-3xl bg-zinc-800 flex col-span-2 text-lg justify-center items-center shadow-lg shadow-black"

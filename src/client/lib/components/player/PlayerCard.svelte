@@ -6,6 +6,7 @@
 	import { toastStore } from '@client/lib/stores/ToastStore';
 	import PlayerToast from './PlayerToast.svelte';
 	import PlayerName from './PlayerName.svelte';
+	import { currentPlayerId } from '@client/lib/stores/CredentialStore';
 
 	let className = '';
 
@@ -13,6 +14,9 @@
 
 	export let player: PlayerModel;
 	$: hasControl = $playerWhichHasControl == player.id;
+	// Die eigene Kamera wird direkt gesendet und lokal angezeigt, statt sie sich selbst
+	// über eine zweite Verbindung zu schicken
+	$: isOwnCamera = $currentPlayerId == player.id;
 	$: toast = $toastStore.filter((x) => x.playerId == player.id).at(0);
 </script>
 
@@ -23,7 +27,7 @@
 >
 	<PlayerName name={player.name} />
 	<PlayerToast {toast} />
-	<VodNinjaWrapper url={player.link} />
+	<VodNinjaWrapper streamId={player.streamId} publish={isOwnCamera} />
 	<PlayerEntry class="thickBorder" {player} />
 </div>
 

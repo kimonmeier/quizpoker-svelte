@@ -4,7 +4,8 @@ import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 export interface Player {
 	playerId: PlayerId;
 	name: string;
-	link: string;
+	/// VDO.Ninja Stream-ID, vom Server vergeben
+	streamId: string;
 	roomCode: GameCode;
 	status: MemberStatus;
 }
