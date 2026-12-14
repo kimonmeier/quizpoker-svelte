@@ -58,7 +58,11 @@ export class App {
 			this.webSocket
 		);
 		this.roundManager = new RoundManager(this.historyManager, this.eventBus);
-		this.permissionGuard = new PermissionGuard(this.playerManager);
+		this.permissionGuard = new PermissionGuard(
+			this.playerManager,
+			this.controlsManager,
+			this.betManager
+		);
 	}
 
 	public startApp(): void {

@@ -7,6 +7,7 @@ import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './App.ts';
+import { MINIMUM_RAISE_STEP } from './Konst.ts';
 
 export class ControlsManager implements BasicManager {
 	private readonly historyManager: HistoryManager;
@@ -83,6 +84,10 @@ export class ControlsManager implements BasicManager {
 			});
 	}
 
+	public getPlayerInControl(room: GameCode): PlayerId | null {
+		return this.currentPlayerInControl.get(room) ?? null;
+	}
+
 	private givePlayerControlsByGameMaster(roomCode: GameCode, playerId: PlayerId): void {
 		console.log('Controls SELECTED');
 		const lastPlayerId = this.currentPlayerInControl.get(roomCode);
@@ -130,8 +135,7 @@ export class ControlsManager implements BasicManager {
 			room,
 			'GIVE_PLAYER_CONTROLS',
 			playerId,
-			// Mindesteinsatz für einen Raise: höchster Einsatz im Raum + 50
-			this.betManager.getHighestBet(room) + 50
+			this.betManager.getHighestBet(room) + MINIMUM_RAISE_STEP
 		);
 	}
 

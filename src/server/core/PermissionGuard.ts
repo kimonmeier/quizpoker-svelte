@@ -1,9 +1,13 @@
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
+import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEvents.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppSocket } from './App.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type PlayerManager from './PlayerManager.ts';
+import type { ControlsManager } from './ControlsManager.ts';
+import type BetManager from './BetManager.ts';
+import { MINIMUM_RAISE_STEP } from './Konst.ts';
 
 type EventName = keyof ClientToServerEvents;
 
@@ -14,12 +18,24 @@ type Rule = (socket: AppSocket, uuid: PlayerId, args: unknown[]) => string | nul
 /// Abgelehnte Events werden nicht ausgeführt und nur geloggt.
 export class PermissionGuard implements BasicManager {
 	private readonly playerManager: PlayerManager;
+	private readonly controlsManager: ControlsManager;
+	private readonly betManager: BetManager;
 	private readonly rules: Partial<Record<EventName, Rule>>;
 
-	public constructor(playerManager: PlayerManager) {
+	public constructor(
+		playerManager: PlayerManager,
+		controlsManager: ControlsManager,
+		betManager: BetManager
+	) {
 		this.playerManager = playerManager;
+		this.controlsManager = controlsManager;
+		this.betManager = betManager;
 
 		this.rules = {
+			RAISE: (_, uuid, [valueRaisedTo]) => this.onTurn(uuid) ?? this.raise(uuid, valueRaisedTo),
+			CALL: (_, uuid) => this.onTurn(uuid),
+			CHECK: (_, uuid) => this.onTurn(uuid),
+			FOLD: (_, uuid) => this.onTurn(uuid),
 			GIVE_PLAYER_CONTROLS: (socket, _, [room, playerId]) =>
 				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room),
 			PLAY_QUESTION: (socket, _, [room, bigBlindPlayerId, bigBlindAmount]) =>
@@ -76,6 +92,46 @@ export class PermissionGuard implements BasicManager {
 		return this.playerManager.getPlayerByUuid(playerId as PlayerId)?.roomCode === room
 			? null
 			: 'Spieler ist nicht in diesem Raum';
+	}
+
+	private onTurn(uuid: PlayerId): string | null {
+		const player = this.playerManager.getPlayerByUuid(uuid);
+
+		if (!player) {
+			return 'Kein Spieler';
+		}
+
+		if (player.status != MemberStatus.ON) {
+			return 'Spieler ist nicht mehr im Spiel';
+		}
+
+		if (this.controlsManager.getPlayerInControl(player.roomCode) != uuid) {
+			return 'Spieler ist nicht am Zug';
+		}
+
+		return null;
+	}
+
+	private raise(uuid: PlayerId, valueRaisedTo: unknown): string | null {
+		if (typeof valueRaisedTo !== 'number' || !Number.isFinite(valueRaisedTo)) {
+			return 'Ungültiger Betrag';
+		}
+
+		const highestBet = this.betManager.getHighestBet(
+			this.playerManager.getRoomCodeByPlayerId(uuid)
+		);
+
+		if (valueRaisedTo <= highestBet) {
+			return 'Ein Raise muss über dem höchsten Einsatz liegen';
+		}
+
+		// Unter dem Mindestschritt ist nur ein All-in erlaubt
+		const isAllIn = valueRaisedTo >= this.playerManager.getChips(uuid);
+		if (valueRaisedTo < highestBet + MINIMUM_RAISE_STEP && !isAllIn) {
+			return 'Raise liegt unter dem Mindesteinsatz';
+		}
+
+		return null;
 	}
 
 	private amount(value: unknown): string | null {
