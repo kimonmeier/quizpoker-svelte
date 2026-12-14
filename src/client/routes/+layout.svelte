@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { App } from '@client/lib/services/GameManager';
-	import { isLoggedIn } from '@client/lib/stores/CredentialStore';
+	import { hasJoined } from '@client/lib/stores/CredentialStore';
+	import { onMount } from 'svelte';
 	import '../app.css';
 	import {
 		backgroundMusicIntenseVolume,
@@ -25,15 +26,13 @@
 		loop: false
 	});
 
-	// Beim Verlassen der Seite die Verbindung sauber beenden, damit der Spieler sofort
-	// aus dem Raum entfernt wird
-	function beforeUnload() {
-		if ($isLoggedIn) {
-			App.getInstance().stopApp();
+	// Nach einem Neuladen verbindet sich der Tab wieder. Der Server erkennt ihn am
+	// Session-Token und schickt Raum, Rolle und den aktuellen Spielstand.
+	onMount(() => {
+		if (hasJoined()) {
+			App.getInstance().startApp();
 		}
-	}
+	});
 </script>
-
-<svelte:window on:beforeunload={beforeUnload} />
 
 <slot></slot>

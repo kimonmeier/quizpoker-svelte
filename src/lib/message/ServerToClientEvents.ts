@@ -1,7 +1,9 @@
 import type { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import type { MemberAction } from '@poker-lib/enums/MemberAction.ts';
 import type { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
-import type { PlayerId } from './OpaqueTypes.ts';
+import type { GameCode, PlayerId } from './OpaqueTypes.ts';
+
+export type SessionRole = 'player' | 'gamemaster' | 'viewer';
 
 export interface ServerToClientEvents {
 	/// streamId ist die VDO.Ninja Stream-ID der Kamera des Spielers
@@ -34,6 +36,10 @@ export interface ServerToClientEvents {
 	REPORT_VISIBILITY_CHANGED: (playerId: PlayerId, visible: boolean) => void;
 
 	SET_STREAMER_NAME: (name: string) => void;
+
+	/// Nach jedem Verbindungsaufbau: wer die Verbindung ist. Bei einer fortgesetzten Session
+	/// enthält es Raum und Rolle, sonst ist roomCode null.
+	SESSION: (playerId: PlayerId, roomCode: GameCode | null, role: SessionRole | null) => void;
 
 	/// Umschliesst das Nachspielen der History beim Beitreten: true davor, false danach.
 	/// Während des Nachspielens spielt der Client keine Sounds ab.

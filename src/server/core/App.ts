@@ -9,9 +9,9 @@ export class App {
 	private readonly gameServer: GameServer;
 
 	public constructor() {
-		this.webSocket = new Server<ClientToServerEvents, ServerToClientEvents, object, object>({
-			connectionStateRecovery: {}
-		});
+		// Nach einem Verbindungsabbruch übernimmt der SessionManager den Spieler wieder.
+		// connectionStateRecovery ist deshalb nicht nötig.
+		this.webSocket = new Server<ClientToServerEvents, ServerToClientEvents, object, object>();
 		this.gameServer = new GameServer(this.webSocket);
 	}
 

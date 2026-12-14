@@ -10,13 +10,15 @@ interface ChipsStore extends Readable<ChipsModel[]> {
 	setBet: (playerId: PlayerId, bet: number) => void;
 	addPlayer: (playerId: PlayerId) => void;
 	removePlayer: (playerId: PlayerId) => void;
+	reset: () => void;
 }
 
 function createChipsStore(): ChipsStore {
-	const { update, subscribe } = writable<ChipsModel[]>([]);
+	const { update, subscribe, set } = writable<ChipsModel[]>([]);
 
 	return {
 		subscribe,
+		reset: () => set([]),
 		setChips: (playerId: PlayerId, chips: number) => {
 			update((x) => {
 				const playerEntry = x.find((z) => z.playerId == playerId);

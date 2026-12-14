@@ -12,7 +12,7 @@ type EventName = keyof ClientToServerEvents;
 const MAX_NAME_LENGTH = 40;
 
 /// Gibt den Grund zurück, warum das Event abgelehnt wird, oder null, wenn es erlaubt ist
-type Rule = (socket: AppSocket, uuid: PlayerId, args: unknown[]) => string | null;
+type Rule = (uuid: PlayerId, args: unknown[]) => string | null;
 
 /// Prüft jedes Event eines Clients, bevor es einen Manager erreicht.
 /// Abgelehnte Events werden nicht ausgeführt und nur geloggt.
@@ -36,50 +36,49 @@ export class PermissionGuard {
 			// zurücksetzen, und doppelte Einträge im Raum würden bei Side-Pots doppelt zählen.
 			// Ohne Prüfung des Raums landete ein Tippfehler im Code in einem leeren Raum ohne
 			// Gamemaster, und der Spieler wartete dort ohne Fehlermeldung.
-			PLAYER_CONNECTING: (_, uuid, [name, room, callback]) =>
+			PLAYER_CONNECTING: (uuid, [name, room, callback]) =>
 				this.notInRoomYet(uuid) ??
 				this.roomExists(room) ??
 				this.name(name) ??
 				this.callback(callback),
-			GAME_MASTER_CONNECTING: (_, uuid, [twitchName, callback]) =>
+			GAME_MASTER_CONNECTING: (uuid, [twitchName, callback]) =>
 				this.notInRoomYet(uuid) ?? this.name(twitchName) ?? this.callback(callback),
-			PUBLIC_CONNECTING: (_, uuid, [room, callback]) =>
+			PUBLIC_CONNECTING: (uuid, [room, callback]) =>
 				this.notInRoomYet(uuid) ?? this.roomExists(room) ?? this.callback(callback),
-			SCHAETZUNG_ABGEBEN: (_, uuid) => this.player(uuid),
+			SCHAETZUNG_ABGEBEN: (uuid) => this.player(uuid),
 			// Nur Spieler melden, ob sie die Seite verlassen. Zuschauer und der Gamemaster
 			// würden sonst als unbekannte Spieler beim Gamemaster auftauchen.
-			REPORT_VISIBILITY_CHANGED: (_, uuid, [visible]) =>
+			REPORT_VISIBILITY_CHANGED: (uuid, [visible]) =>
 				this.player(uuid) ?? (typeof visible === 'boolean' ? null : 'Ungültiger Wert'),
-			RAISE: (_, uuid, [valueRaisedTo]) => this.onTurn(uuid) ?? this.raise(uuid, valueRaisedTo),
-			CALL: (_, uuid) => this.onTurn(uuid),
-			CHECK: (_, uuid) => this.onTurn(uuid),
-			FOLD: (_, uuid) => this.onTurn(uuid),
-			GIVE_PLAYER_CONTROLS: (socket, _, [room, playerId]) =>
-				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room),
-			PLAY_QUESTION: (socket, _, [room, bigBlindPlayerId, bigBlindAmount]) =>
-				this.gameMaster(socket, room) ??
+			RAISE: (uuid, [valueRaisedTo]) => this.onTurn(uuid) ?? this.raise(uuid, valueRaisedTo),
+			CALL: (uuid) => this.onTurn(uuid),
+			CHECK: (uuid) => this.onTurn(uuid),
+			FOLD: (uuid) => this.onTurn(uuid),
+			GIVE_PLAYER_CONTROLS: (uuid, [room, playerId]) =>
+				this.gameMaster(uuid, room) ?? this.playerOfRoom(playerId, room),
+			PLAY_QUESTION: (uuid, [room, bigBlindPlayerId, bigBlindAmount]) =>
+				this.gameMaster(uuid, room) ??
 				this.playerOfRoom(bigBlindPlayerId, room) ??
 				this.amount(bigBlindAmount),
-			UPDATE_PLAYER_CHIPS: (socket, _, [room, playerId, chips]) =>
-				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(chips),
-			UPDATE_PLAYER_EINSATZ: (socket, _, [room, playerId, einsatz]) =>
-				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(einsatz),
-			DRAW_WINNER: (socket, _, [room]) => this.gameMaster(socket, room),
-			CHANGE_PHASE: (socket, _, [room, phase]) =>
-				this.gameMaster(socket, room) ??
+			UPDATE_PLAYER_CHIPS: (uuid, [room, playerId, chips]) =>
+				this.gameMaster(uuid, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(chips),
+			UPDATE_PLAYER_EINSATZ: (uuid, [room, playerId, einsatz]) =>
+				this.gameMaster(uuid, room) ?? this.playerOfRoom(playerId, room) ?? this.amount(einsatz),
+			DRAW_WINNER: (uuid, [room]) => this.gameMaster(uuid, room),
+			CHANGE_PHASE: (uuid, [room, phase]) =>
+				this.gameMaster(uuid, room) ??
 				(Object.values(FragenPhase).includes(phase as FragenPhase) ? null : 'Ungültige Phase'),
-			CHANGE_AUTOMATIC_PHASE_CHANGING: (socket, _, [room]) => this.gameMaster(socket, room),
-			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD: (socket, _, [room]) =>
-				this.gameMaster(socket, room),
-			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_PLAYERS: (socket, _, [room, playerId]) =>
-				this.gameMaster(socket, room) ?? this.playerOfRoom(playerId, room)
+			CHANGE_AUTOMATIC_PHASE_CHANGING: (uuid, [room]) => this.gameMaster(uuid, room),
+			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD: (uuid, [room]) => this.gameMaster(uuid, room),
+			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_PLAYERS: (uuid, [room, playerId]) =>
+				this.gameMaster(uuid, room) ?? this.playerOfRoom(playerId, room)
 		};
 	}
 
 	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
 		socket.use(([event, ...args], next) => {
 			const rule = this.rules[event as EventName];
-			const reason = rule?.(socket, uuid, args) ?? null;
+			const reason = rule?.(uuid, args) ?? null;
 
 			if (reason == null) {
 				next();
@@ -99,8 +98,8 @@ export class PermissionGuard {
 		socket.on('error', (error) => console.warn(error.message));
 	}
 
-	private gameMaster(socket: AppSocket, room: unknown): string | null {
-		return this.playerManager.isGameMaster(socket.id, room as GameCode)
+	private gameMaster(uuid: PlayerId, room: unknown): string | null {
+		return this.playerManager.isGameMaster(uuid, room as GameCode)
 			? null
 			: 'Nur der Gamemaster dieses Raums darf das';
 	}

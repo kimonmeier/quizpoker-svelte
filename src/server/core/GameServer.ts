@@ -10,7 +10,10 @@ import { EventBus } from '@server/eventbus/EventBus.ts';
 import type { EventDeclaration, QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { AppServer, AppSocket } from './SocketTypes.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import { randomUUID } from 'node:crypto';
+import { SessionManager } from './SessionManager.ts';
+
+/// So lange bleibt ein Spieler nach einem Verbindungsabbruch im Spiel und kann zurückkehren
+const RECONNECT_GRACE_PERIOD_MS = 60_000;
 
 /// Baut alle Manager zusammen und leitet die Events der Clients an sie weiter.
 /// Braucht ein Event mehrere Manager, steht ihre Reihenfolge hier explizit an einer Stelle,
@@ -25,8 +28,11 @@ export class GameServer {
 	public readonly schaetzungManager: SchaetzungManager;
 	public readonly roundManager: RoundManager;
 	public readonly permissionGuard: PermissionGuard;
+	private readonly sessions: SessionManager;
 
-	public constructor(server: AppServer) {
+	public constructor(server: AppServer, reconnectGracePeriodMs = RECONNECT_GRACE_PERIOD_MS) {
+		this.sessions = new SessionManager(reconnectGracePeriodMs);
+
 		// Die Manager registrieren sich im Konstruktor auf dem Event-Bus. Ihre Listener laufen
 		// in dieser Reihenfolge.
 		this.historyManager = new HistoryManager(server);
@@ -68,7 +74,9 @@ export class GameServer {
 		});
 	}
 
-	public connect(socket: AppSocket, id: PlayerId = randomUUID() as PlayerId): PlayerId {
+	/// newId ist die ID für eine neue Session, sonst wird eine zufällige erzeugt
+	public connect(socket: AppSocket, newId?: PlayerId): PlayerId {
+		const { id, resumed } = this.sessions.open(socket.handshake?.auth?.token, newId);
 		socket.join(id);
 
 		// Zuerst die Prüfung, damit abgelehnte Events keinen Manager erreichen
@@ -89,9 +97,15 @@ export class GameServer {
 
 		socket
 			.on('disconnect', () => {
-				// Die Einsätze zuerst entfernen, solange der Raum des Spielers noch bekannt ist
-				inRoom((room) => bet.clearBetFromPlayer(room, id));
-				player.disconnect(id);
+				player.reportVisibility(id, false);
+
+				// Der Spieler bleibt bis zum Ablauf der Wartezeit im Spiel und kann zurückkehren
+				const remove = () => {
+					// Die Einsätze zuerst entfernen, solange der Raum des Spielers noch bekannt ist
+					inRoom((room) => bet.clearBetFromPlayer(room, id));
+					player.disconnect(id);
+				};
+				this.sessions.close(id, remove, !player.isInAnyRoom(id));
 			})
 
 			// Anmelden
@@ -164,6 +178,12 @@ export class GameServer {
 			.on('GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_PLAYERS', (room, playerId) =>
 				schaetzung.revealSchaetzungenToPlayers(room, playerId)
 			);
+
+		if (resumed) {
+			player.rejoin(socket, id);
+		} else {
+			socket.emit('SESSION', id, null, null);
+		}
 
 		return id;
 	}

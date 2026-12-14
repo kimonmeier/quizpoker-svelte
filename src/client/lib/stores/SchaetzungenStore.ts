@@ -7,13 +7,15 @@ interface SchaetzungStore extends Readable<Schaetzung[]> {
 	clearSchaetzungen: () => void;
 	addPlayer: (playerId: PlayerId) => void;
 	removePlayer: (playerId: PlayerId) => void;
+	reset: () => void;
 }
 
 function createSchaetzungStore(): SchaetzungStore {
-	const { update, subscribe } = writable<Schaetzung[]>([]);
+	const { update, subscribe, set } = writable<Schaetzung[]>([]);
 
 	return {
 		subscribe,
+		reset: () => set([]),
 		clearSchaetzungen: () => {
 			update((x) => {
 				x.forEach((schaetzung) => (schaetzung.schaetzung = undefined));

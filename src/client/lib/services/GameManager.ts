@@ -1,8 +1,16 @@
-import { goto, invalidateAll } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { minimumBet, playerStore, playerWhichHasControl } from '../stores/PlayerStore';
-import { gameMasterStreamId } from '../stores/CredentialStore';
+import {
+	currentPlayerId,
+	gameMasterStreamId,
+	getSessionToken,
+	isGamemaster,
+	isLoggedIn,
+	rememberJoined,
+	sessionLost
+} from '../stores/CredentialStore';
 import { get } from 'svelte/store';
-import { chipStore, gamePot, gameStateStore } from '../stores/GameStore';
+import { chipStore, gameCode, gamePot, gameStateStore } from '../stores/GameStore';
 import { schaetzungStore } from '../stores/SchaetzungenStore';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus';
 import { toastStore } from '../stores/ToastStore';
@@ -12,9 +20,9 @@ import {
 	soundEffectsStore
 } from '../stores/SoundStore';
 import { io, type Socket } from 'socket.io-client';
-import type { ServerToClientEvents } from '@poker-lib/message/ServerToClientEvents';
+import type { ServerToClientEvents, SessionRole } from '@poker-lib/message/ServerToClientEvents';
 import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEvents';
-import type { PlayerId } from '@poker-lib/message/OpaqueTypes';
+import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 import type { MemberAction } from '@poker-lib/enums/MemberAction';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase';
 import { bigBlindAmount, bigBlindPlayer, streamerName } from '../stores/GameMasterStore';
@@ -51,6 +59,8 @@ export class App {
 		}
 
 		this.client = io({
+			// Mit dem Token setzt der Server nach einem Abbruch oder Neuladen die Session fort
+			auth: { token: getSessionToken() },
 			autoConnect: true,
 			reconnection: true,
 			reconnectionAttempts: 10000
@@ -66,14 +76,6 @@ export class App {
 
 	public get Socket() {
 		return this.client;
-	}
-
-	public stopApp(): void {
-		this.client.disconnect();
-
-		invalidateAll().then(() => {
-			goto('/');
-		});
 	}
 
 	public async awaitConnection(timeout: number): Promise<boolean> {
@@ -110,7 +112,8 @@ export class App {
 				streamerName.set(name);
 			})
 			.on('NEXT_BLINDS', (playerId, amount) => this.nextBlinds(playerId, amount))
-			.on('HISTORY_REPLAY', (replaying) => this.historyReplay(replaying));
+			.on('HISTORY_REPLAY', (replaying) => this.historyReplay(replaying))
+			.on('SESSION', (playerId, roomCode, role) => this.session(playerId, roomCode, role));
 
 		socket.io.on('reconnect', (attempt) =>
 			console.log(`Attempt to reconnect for the ${attempt} time!`)
@@ -153,8 +156,50 @@ export class App {
 		minimumBet.set(minimumBets);
 	}
 
+	private session(playerId: PlayerId, roomCode: GameCode | null, role: SessionRole | null): void {
+		currentPlayerId.set(playerId);
+
+		if (!roomCode || !role) {
+			// Der Server kennt die Session nicht mehr, z.B. nach einem zu langen Abbruch
+			if (get(isLoggedIn)) {
+				this.resetGameState();
+				isLoggedIn.set(false);
+				rememberJoined(false);
+				sessionLost.set(true);
+				goto('/');
+			}
+			return;
+		}
+
+		gameCode.set(roomCode);
+		isGamemaster.set(role == 'gamemaster');
+		isLoggedIn.set(true);
+
+		const page = { gamemaster: '/gamemaster', player: '/play', viewer: '/public' }[role];
+		if (window.location.pathname != page) {
+			goto(page);
+		}
+	}
+
+	/// Leert alle Spiel-Stores, bevor der Server den Stand neu schickt
+	private resetGameState(): void {
+		playerStore.reset();
+		chipStore.reset();
+		schaetzungStore.reset();
+		gamePot.set(0);
+		gameStateStore.set({ currentPhase: FragenPhase.PAUSE, currentFrage: null });
+		playerWhichHasControl.set(null);
+		minimumBet.set(0);
+	}
+
 	private historyReplay(replaying: boolean): void {
 		this.replayingHistory = replaying;
+
+		// Bei einer fortgesetzten Session kennt der Client schon einen Stand. Ohne Zurücksetzen
+		// wären danach z.B. alle Spieler doppelt da.
+		if (replaying) {
+			this.resetGameState();
+		}
 
 		// Nach dem Nachspielen die Musik passend zur aktuellen Phase starten
 		if (!replaying) {

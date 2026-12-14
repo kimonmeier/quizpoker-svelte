@@ -3,7 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { App } from '$lib/services/GameManager';
-	import { currentPlayerId, isGamemaster, isLoggedIn } from '$lib/stores/CredentialStore';
+	import {
+		currentPlayerId,
+		isGamemaster,
+		isLoggedIn,
+		rememberJoined,
+		sessionLost
+	} from '$lib/stores/CredentialStore';
 	import ErrorMessage from '$lib/components/alerts/ErrorMessage.svelte';
 	import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 	import { gameCode } from '@client/lib/stores/GameStore';
@@ -60,6 +66,7 @@
 				currentPlayerId.set(playerId);
 				gameCode.set(newRoomCode);
 				isLoggedIn.set(true);
+				rememberJoined(true);
 				goto('gamemaster');
 			} else {
 				const playerId = await socket.emitWithAck(
@@ -73,7 +80,9 @@
 				}
 
 				currentPlayerId.set(playerId);
+				gameCode.set(roomCode.trim() as GameCode);
 				isLoggedIn.set(true);
+				rememberJoined(true);
 				goto('play');
 			}
 		} catch {
@@ -106,6 +115,7 @@
 			}
 
 			isLoggedIn.set(true);
+			rememberJoined(true);
 			goto('public');
 		} catch {
 			errors = CONNECTION_ERROR;
@@ -113,6 +123,11 @@
 	}
 
 	onMount(() => {
+		if ($sessionLost) {
+			errors = 'Die Verbindung war zu lange unterbrochen, bitte melde dich neu an.';
+			$sessionLost = false;
+		}
+
 		if ($isLoggedIn) {
 			goto($isGamemaster ? 'gamemaster' : 'play');
 			return;

@@ -7,6 +7,7 @@ import type { HistoryManager } from './HistoryManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './SocketTypes.ts';
 import { START_CHIPS } from '@poker-lib/GameConstants.ts';
+import type { SessionRole } from '@poker-lib/message/ServerToClientEvents.ts';
 
 export default class PlayerManager {
 	private readonly historyManager: HistoryManager;
@@ -16,9 +17,9 @@ export default class PlayerManager {
 	private players: Map<PlayerId, Player> = new Map();
 	private rooms: Map<GameCode, PlayerId[]> = new Map();
 	private chips: Map<string, number> = new Map();
-	/// Socket-ID des Gamemasters pro Raum. Die Socket-ID bleibt bei einem kurzen
-	/// Verbindungsabbruch (connectionStateRecovery) erhalten, die Spieler-UUID nicht.
-	private gameMasters: Map<GameCode, string> = new Map();
+	/// Spieler-ID des Gamemasters pro Raum. Die ID bleibt über die Session auch nach einem
+	/// Neuladen erhalten.
+	private gameMasters: Map<GameCode, PlayerId> = new Map();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -101,7 +102,7 @@ export default class PlayerManager {
 		// Zuerst beitreten, damit der Gamemaster seine eigene Stream-ID auch selbst bekommt
 		socket.join(roomCode);
 		socket.join('game-master-' + roomCode);
-		this.gameMasters.set(roomCode, socket.id);
+		this.gameMasters.set(roomCode, gameMasterId);
 
 		this.historyManager.SendAndSaveToHistory(roomCode, 'GAMEMASTER_LOGIN', this.createStreamId());
 		this.historyManager.SendAndSaveToHistory(roomCode, 'SET_STREAMER_NAME', twitchName);
@@ -175,7 +176,7 @@ export default class PlayerManager {
 	/// Meldet dem Gamemaster, ob ein Spieler gerade auf der Spielseite ist
 	public reportVisibility(playerId: PlayerId, visible: boolean): void {
 		const roomCode = this.getRoomCodeByPlayerId(playerId);
-		if (!roomCode) {
+		if (!roomCode || !this.players.has(playerId)) {
 			return;
 		}
 
@@ -187,8 +188,34 @@ export default class PlayerManager {
 		return this.gameMasters.has(roomCode);
 	}
 
-	public isGameMaster(socketId: string, roomCode: GameCode): boolean {
-		return this.gameMasters.has(roomCode) && this.gameMasters.get(roomCode) === socketId;
+	public isGameMaster(playerId: PlayerId, roomCode: GameCode): boolean {
+		return this.gameMasters.has(roomCode) && this.gameMasters.get(roomCode) === playerId;
+	}
+
+	/// Verbindet eine fortgesetzte Session wieder mit ihrem Raum und schickt den aktuellen Stand
+	public rejoin(socket: AppSocket, playerId: PlayerId): void {
+		const roomCode = this.getRoomCodeByPlayerId(playerId);
+		if (!roomCode) {
+			socket.emit('SESSION', playerId, null, null);
+			return;
+		}
+
+		const role = this.getRole(playerId, roomCode);
+		socket.join(roomCode);
+		if (role == 'gamemaster') {
+			socket.join('game-master-' + roomCode);
+		}
+
+		socket.emit('SESSION', playerId, roomCode, role);
+		this.historyManager.PublishHistory(socket, roomCode);
+		this.reportVisibility(playerId, true);
+	}
+
+	private getRole(playerId: PlayerId, roomCode: GameCode): SessionRole {
+		if (this.isGameMaster(playerId, roomCode)) {
+			return 'gamemaster';
+		}
+		return this.players.has(playerId) ? 'player' : 'viewer';
 	}
 
 	public getPlayerByUuid(uuid: PlayerId): Player | undefined {
