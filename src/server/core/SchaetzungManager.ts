@@ -16,6 +16,7 @@ export default class SchaetzungManager implements BasicManager {
 
 	private schaetzungen: Map<GameCode, Map<PlayerId, number>> = new Map();
 	private correctAnswer: Map<GameCode, number | null> = new Map();
+	private currentPhase: Map<GameCode, FragenPhase> = new Map();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -31,6 +32,8 @@ export default class SchaetzungManager implements BasicManager {
 		this.eventBus.registerToEvent({
 			event: 'PHASE-TRIGGERED',
 			listener: (data) => {
+				this.currentPhase.set(data.payload.Room, data.payload.Phase);
+
 				if (data.payload.Phase == FragenPhase.RUNDE_1) {
 					this.revealSchaetzungen(data.payload.Room);
 				} else if (data.payload.Phase == FragenPhase.PAUSE) {
@@ -67,7 +70,30 @@ export default class SchaetzungManager implements BasicManager {
 	private schaetzungAbgeben(playerId: PlayerId, schaetzung: number): void {
 		const roomCode = this.playerManager.getRoomCodeByPlayerId(playerId);
 
+		if (typeof schaetzung !== 'number' || !Number.isFinite(schaetzung)) {
+			console.log('Ungültige Schätzung ignoriert:', schaetzung, playerId);
+			return;
+		}
+
+		if (this.playerManager.getPlayerByUuid(playerId)?.status != MemberStatus.ON) {
+			console.log('Schätzung von Spieler ohne aktive Teilnahme ignoriert:', playerId);
+			return;
+		}
+
+		// Schätzen darf man nur, solange die Frage läuft, also vor dem ersten Hinweis
+		if (this.currentPhase.get(roomCode) != FragenPhase.FRAGE) {
+			console.log('Schätzung ausserhalb der Fragephase ignoriert:', playerId);
+			return;
+		}
+
 		const map = this.schaetzungen.get(roomCode) ?? new Map();
+
+		// Eine abgegebene Schätzung kann nicht mehr geändert werden
+		if (map.has(playerId)) {
+			console.log('Zweite Schätzung ignoriert:', playerId);
+			return;
+		}
+
 		map.set(playerId, schaetzung);
 
 		this.schaetzungen.set(roomCode, map);
