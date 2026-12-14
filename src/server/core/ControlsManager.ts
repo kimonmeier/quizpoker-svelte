@@ -1,7 +1,6 @@
 import type PlayerManager from './PlayerManager.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type BetManager from './BetManager.ts';
-import type { BlindManager } from './BlindManager.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import type { BasicManager } from './BasicManager.ts';
@@ -14,7 +13,6 @@ export class ControlsManager implements BasicManager {
 	private readonly playerManager: PlayerManager;
 	private readonly betManager: BetManager;
 	private readonly eventBus: QuizPokerEventBus;
-	private readonly blindManager: BlindManager;
 
 	private currentPlayerInControl: Map<GameCode, PlayerId | null> = new Map();
 	private lastPlayerToBet: Map<GameCode, PlayerId | null> = new Map();
@@ -25,14 +23,12 @@ export class ControlsManager implements BasicManager {
 		eventBus: QuizPokerEventBus,
 		betManager: BetManager,
 		playerManager: PlayerManager,
-		blindManager: BlindManager,
 		appServer: AppServer
 	) {
 		this.historyManager = historyManager;
 		this.eventBus = eventBus;
 		this.betManager = betManager;
 		this.playerManager = playerManager;
-		this.blindManager = blindManager;
 		this.server = appServer;
 
 		this.eventBus.registerToEvent({
@@ -62,7 +58,6 @@ export class ControlsManager implements BasicManager {
 
 				this.givePlayerControls(
 					event.payload.Room,
-					this.lastPlayerToBet.get(event.payload.Room)!,
 					this.lastPlayerToBet.get(event.payload.Room)!
 				);
 				this.lastPlayerToBet.set(
@@ -95,10 +90,8 @@ export class ControlsManager implements BasicManager {
 		const lastPlayerId = this.currentPlayerInControl.get(roomCode);
 		this.takePlayerControls(roomCode);
 
-		if (lastPlayerId == null) {
-			this.givePlayerControls(roomCode, playerId, this.bigBlindId.get(roomCode) ?? null);
-		} else if (lastPlayerId != playerId) {
-			this.givePlayerControls(roomCode, playerId, lastPlayerId);
+		if (lastPlayerId != playerId) {
+			this.givePlayerControls(roomCode, playerId);
 		}
 	}
 
@@ -113,11 +106,7 @@ export class ControlsManager implements BasicManager {
 			return;
 		}
 
-		this.givePlayerControls(
-			roomCode,
-			this.lastPlayerToBet.get(roomCode)!,
-			this.lastPlayerToBet.get(roomCode)!
-		);
+		this.givePlayerControls(roomCode, this.lastPlayerToBet.get(roomCode)!);
 		this.lastPlayerToBet.set(roomCode, this.currentPlayerInControl.get(roomCode)!);
 	}
 
@@ -136,18 +125,15 @@ export class ControlsManager implements BasicManager {
 		}, 500);
 	}
 
-	private givePlayerControls(
-		room: GameCode,
-		playerId: PlayerId,
-		lastPlayerId: PlayerId | null
-	): void {
+	private givePlayerControls(room: GameCode, playerId: PlayerId): void {
 		this.currentPlayerInControl.set(room, playerId);
 
 		this.historyManager.SendAndSaveToHistory(
 			room,
 			'GIVE_PLAYER_CONTROLS',
 			playerId,
-			this.betManager.getBetValues(lastPlayerId ?? this.blindManager.getLastBigBlind(room)!) + 50
+			// Mindesteinsatz für einen Raise: höchster Einsatz im Raum + 50
+			this.betManager.getHighestBet(room) + 50
 		);
 	}
 
@@ -196,7 +182,7 @@ export class ControlsManager implements BasicManager {
 			return;
 		}
 
-		this.givePlayerControls(room, nextPlayerId, this.lastPlayerToBet.get(room)!);
+		this.givePlayerControls(room, nextPlayerId);
 	}
 
 	private findNextPlayerId(room: GameCode, startId: PlayerId): PlayerId | undefined {

@@ -16,7 +16,6 @@ export default class BetManager implements BasicManager {
 	private readonly historyManager: HistoryManager;
 
 	private bets: Map<GameCode, Bet[]> = new Map();
-	private lastPlayer: Map<GameCode, PlayerId | null> = new Map();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -30,11 +29,6 @@ export default class BetManager implements BasicManager {
 		this.eventBus.registerToEvent({
 			event: 'PLAYER-WON-ROUND',
 			listener: (event) => this.anounceWinner(event.payload.Room, ...event.payload.Players)
-		});
-
-		this.eventBus.registerToEvent({
-			event: 'BIG-BLIND-SET',
-			listener: (event) => this.lastPlayer.set(event.payload.Room, event.payload.BigBlind)
 		});
 	}
 
@@ -61,37 +55,35 @@ export default class BetManager implements BasicManager {
 	private check(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
-		const lastPlayerbetId = this.lastPlayer.get(roomCode)!;
 
-		if (betValues < this.getBetValues(lastPlayerbetId)) {
+		if (betValues < this.getHighestBet(roomCode)) {
 			this.call(playerId);
 			return;
 		}
 
 		this.historyManager.SendAndSaveToHistory(roomCode, 'SHOW_TOAST', playerId, MemberAction.CHECK);
-		this.lastPlayer.set(roomCode, playerId);
 	}
 
 	private call(playerId: PlayerId): void {
 		const betValues = this.getBetValues(playerId);
 		const roomCode = this.playerManger.getRoomCodeByPlayerId(playerId);
-		const lastPlayerbetId = this.lastPlayer.get(roomCode)!;
-		const lastPlayerbet = this.getBetValues(lastPlayerbetId);
 
-		this.addBet(roomCode, {
+		// Gecallt wird immer auf den höchsten Einsatz im Raum, nicht auf den Einsatz des
+		// letzten Spielers. Sonst callen alle nach einem kleineren All-in zu wenig.
+		const bet: Bet = {
 			player_id: playerId,
-			bet: lastPlayerbet - betValues
-		});
+			bet: this.getHighestBet(roomCode) - betValues
+		};
+		this.addBet(roomCode, bet);
 
+		// addBet kürzt den Einsatz bei zu wenig Chips (All-in), daher bet.bet anzeigen
 		this.historyManager.SendAndSaveToHistory(
 			roomCode,
 			'SHOW_TOAST',
 			playerId,
 			MemberAction.CALL,
-			lastPlayerbet - betValues
+			bet.bet
 		);
-
-		this.lastPlayer.set(roomCode, playerId);
 	}
 
 	private raise(playerId: PlayerId, valueRaisedTo: number): void {
@@ -108,8 +100,15 @@ export default class BetManager implements BasicManager {
 			MemberAction.RAISE,
 			valueRaised
 		);
+	}
 
-		this.lastPlayer.set(roomCode, playerId);
+	public getHighestBet(roomCode: GameCode): number {
+		const betsPerPlayer = new Map<PlayerId, number>();
+		(this.bets.get(roomCode) ?? []).forEach((bet) => {
+			betsPerPlayer.set(bet.player_id, (betsPerPlayer.get(bet.player_id) ?? 0) + bet.bet);
+		});
+
+		return Math.max(0, ...betsPerPlayer.values());
 	}
 
 	public getBetValues(userId: PlayerId): number {

@@ -46,7 +46,6 @@ export class App {
 			this.eventBus,
 			this.betManager,
 			this.playerManager,
-			this.blindManager,
 			this.webSocket
 		);
 
