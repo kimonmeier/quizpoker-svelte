@@ -28,6 +28,14 @@ export default [
 		}
 	},
 	{
+		// TypeScript prüft selbst, ob Namen definiert sind. no-undef kennt z.B. die Generics
+		// von Svelte-Komponenten (generics="T") nicht und meldet sie fälschlich.
+		files: ['**/*.ts', '**/*.svelte'],
+		rules: {
+			'no-undef': 'off'
+		}
+	},
+	{
 		ignores: ['build/', '.svelte-kit/', 'dist/']
 	}
 ];

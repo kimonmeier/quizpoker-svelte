@@ -23,9 +23,9 @@
 <div
 	role="group"
 	class="{cssClass} grid grid-cols-3 gap-3 justify-center items-center rounded-b-md h-14 bg-[#1e699c]"
-	on:mouseover={() => (isHovering = true && player.id == $currentPlayerId)}
+	on:mouseover={() => (isHovering = player.id == $currentPlayerId)}
 	on:mouseleave={() => (isHovering = false)}
-	on:focus={() => (isHovering = true && player.id == $currentPlayerId)}
+	on:focus={() => (isHovering = player.id == $currentPlayerId)}
 >
 	{#if isHovering}
 		<PlayerCardControls playerId={player.id} />

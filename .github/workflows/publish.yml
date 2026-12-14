@@ -12,9 +12,32 @@ env:
   IMAGE_NAME_FRONTEND: ${{ github.repository }}-frontend
   IMAGE_NAME_BACKEND: ${{ github.repository }}-backend
 
-# There is a single job in this workflow. It's configured to run on the latest available version of Ubuntu.
 jobs:
+  # Prüft Typen, Lint und Build, bevor ein Image gebaut wird. Ohne diesen Schritt landete
+  # jeder Stand auf main direkt in einem Image, auch wenn er nicht kompilierte.
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check
+        run: npm run client::check
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run client::build
+
   build-and-push-frontend:
+    needs: check
     runs-on: ubuntu-latest
     # Sets the permissions granted to the `GITHUB_TOKEN` for the actions in this job.
     permissions:
@@ -61,6 +84,7 @@ jobs:
           push-to-registry: true
 
   build-and-push-backend:
+    needs: check
     runs-on: ubuntu-latest
     # Sets the permissions granted to the `GITHUB_TOKEN` for the actions in this job.
     permissions:

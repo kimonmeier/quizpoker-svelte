@@ -1,38 +1,80 @@
-# create-svelte
+# MindPoker
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/main/packages/create-svelte).
+MindPoker ist eine Quiz-Gameshow mit Poker-Regeln. Die Spieler schätzen die Antwort auf eine
+Frage, deren Antwort eine Zahl ist, und setzen dabei Chips wie beim Texas Hold'em. Nach jeder
+Setzrunde gibt es einen Hinweis, am Ende gewinnt die Schätzung, die am nächsten an der Antwort
+liegt, den Pot.
 
-## Creating a project
+## Ablauf einer Frage
 
-If you're seeing this, you've probably already done this step. Congrats!
+1. Der Gamemaster spielt eine Frage. Small und Big Blind werden automatisch gesetzt.
+2. **Frage**: Jeder Spieler gibt seine Schätzung ab.
+3. **Runde 1**: Die Schätzungen werden den Zuschauern gezeigt, der erste Hinweis erscheint,
+   und die Spieler setzen (Check, Call, Raise oder Fold).
+4. **Runde 2**: Der zweite Hinweis erscheint, es folgt die zweite Setzrunde.
+5. **Antwort**: Die Antwort wird aufgedeckt, der Gamemaster zieht den Gewinner.
+
+Mit jeder Frage steigt der Big Blind um 100, ein Raise muss mindestens um den Big Blind
+erhöhen. Die Werte stehen in [`src/lib/GameConstants.ts`](src/lib/GameConstants.ts).
+
+## Rollen
+
+| Rolle      | Adresse                    | Beschreibung                                         |
+| ---------- | -------------------------- | ---------------------------------------------------- |
+| Gamemaster | `/?gamemaster`             | Eröffnet den Raum und steuert Fragen, Phasen, Blinds |
+| Spieler    | `/`                        | Tritt mit Name und Room Code bei                     |
+| Zuschauer  | `/?public&roomCode=<Code>` | Ansicht für den Stream, z.B. als OBS-Browserquelle   |
+
+Wer die Seite neu lädt oder kurz die Verbindung verliert, kommt innerhalb von 60 Sekunden mit
+seinen Chips in das Spiel zurück.
+
+## Aufbau
+
+| Ordner       | Inhalt                                                 |
+| ------------ | ------------------------------------------------------ |
+| `src/client` | SvelteKit-Frontend                                     |
+| `src/server` | Spielserver für Deno mit socket.io                     |
+| `src/lib`    | Gemeinsamer Code: Nachrichten-Typen, Enums, Konstanten |
+
+Auf dem Server baut `GameServer` alle Manager zusammen und leitet jedes Event der Clients an sie
+weiter. Der `PermissionGuard` prüft vorher, ob die Verbindung das Event schicken darf, z.B. ob
+ein Spieler am Zug ist oder ob nur der Gamemaster die Aktion ausführen darf.
+
+Die Kameras laufen über [VDO.Ninja](https://vdo.ninja). Der Server vergibt für jeden Spieler
+eine zufällige Stream-ID.
+
+## Entwicklung
+
+Voraussetzungen: Node.js 22 und [Deno](https://deno.com).
 
 ```bash
-# create a new project in the current directory
-npm create svelte@latest
+npm install
 
-# create a new project in my-app
-npm create svelte@latest my-app
+# Spielserver auf Port 3000
+npm run server::dev
+
+# Frontend, leitet /socket.io an den Spielserver weiter
+npm run client::dev
 ```
 
-## Developing
+Der Spielserver liest den Port aus der Umgebungsvariable `PORT`, ohne Angabe 3000.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Prüfen
 
 ```bash
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+npm run client::check   # Typen (svelte-check)
+npm run lint            # Prettier und ESLint
+npm run client::build   # Build des Frontends
 ```
 
-## Building
+Dieselben Prüfungen laufen in der CI, bevor die Docker-Images gebaut werden.
 
-To create a production version of your app:
+## Deployment
 
-```bash
-npm run build
-```
+Bei jedem Push auf `main` baut die CI zwei Images und veröffentlicht sie in der GitHub Container
+Registry:
 
-You can preview the production build with `npm run preview`.
+- `Dockerfile.Frontend`: das Frontend mit Node auf Port 3000
+- `Dockerfile.Server`: der Spielserver mit Deno auf Port 3000 (`PORT`)
 
-> To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.
+Ein Reverse Proxy muss `/socket.io` an den Spielserver und alles andere an das Frontend leiten.
