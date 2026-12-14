@@ -164,10 +164,13 @@ export default class PlayerManager implements BasicManager {
 		return playerIds.map((playerId) => this.players.get(playerId)!).filter((x) => x != null);
 	}
 
+	/// Alle Spieler des Raums in Sitzordnung, auch gefoldete und pleite Spieler
+	public getSeatOrder(roomCode: GameCode): Player[] {
+		return this.getPlayersByRoom(roomCode).sort(this.comparePlayerFn);
+	}
+
 	public getPlayingPlayers(roomCode: GameCode): Player[] {
-		return Array.from(this.getPlayersByRoom(roomCode))
-			.filter((x) => x.status == MemberStatus.ON)
-			.sort(this.comparePlayerFn);
+		return this.getSeatOrder(roomCode).filter((x) => x.status == MemberStatus.ON);
 	}
 
 	public getRoomCodeByPlayerId(playerId: PlayerId): GameCode {

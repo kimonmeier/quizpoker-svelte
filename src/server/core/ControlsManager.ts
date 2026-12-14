@@ -3,6 +3,7 @@ import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type BetManager from './BetManager.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
+import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { BasicManager } from './BasicManager.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppServer, AppSocket } from './App.ts';
@@ -182,34 +183,45 @@ export class ControlsManager implements BasicManager {
 			return;
 		}
 
+		// Hat genau der Spieler gefoldet, an dem das Rundenende gemessen wird, übernimmt der
+		// nächste Spieler diese Rolle. Sonst kommt die Runde nie mehr bei ihm an und endet nie.
+		if (
+			lastPlayerBetId &&
+			lastPlayerBetId == lastPlayerId &&
+			this.playerManager.getPlayerByUuid(lastPlayerBetId)?.status != MemberStatus.ON
+		) {
+			this.lastPlayerToBet.set(room, nextPlayerId);
+		}
+
 		this.givePlayerControls(room, nextPlayerId);
 	}
 
 	private findNextPlayerId(room: GameCode, startId: PlayerId): PlayerId | undefined {
-		const playingPlayers = this.playerManager.getPlayingPlayers(room);
+		// Über die Sitzordnung aller Spieler laufen, auch der gefoldeten. Nur so findet man
+		// nach einem Fold den richtigen Nachbarn: der gefoldete Spieler fehlt unter den
+		// aktiven Spielern, und die Suche würde sonst bei Platz 0 neu anfangen.
+		const seats = this.playerManager.getSeatOrder(room);
+		const startIndex = seats.findIndex((x) => x.playerId == startId);
 
-		let count = 0;
-		let playerId: PlayerId | undefined | null = startId;
-		do {
-			let indexLastPlayer = playingPlayers.findIndex((x) => x.playerId == playerId) + 1;
-			if (indexLastPlayer >= playingPlayers.length) {
-				indexLastPlayer = 0;
+		for (let i = 1; i <= seats.length; i++) {
+			const player = seats[(startIndex + i) % seats.length];
+
+			if (player.status != MemberStatus.ON) {
+				continue;
 			}
 
-			playerId = playingPlayers.at(indexLastPlayer)?.playerId;
-
-			if (!playerId) {
-				console.log('Something went wrong, no player found');
-				return undefined;
+			// All-in Spieler sind nicht mehr am Zug
+			const isAllIn =
+				this.betManager.getBetValues(player.playerId) ===
+				this.playerManager.getChips(player.playerId);
+			if (isAllIn) {
+				continue;
 			}
 
-			count++;
+			return player.playerId;
+		}
 
-			if (count >= 30) {
-				return undefined;
-			}
-		} while (this.betManager.getBetValues(playerId) === this.playerManager.getChips(playerId));
-
-		return playerId;
+		console.log('Something went wrong, no player found');
+		return undefined;
 	}
 }
