@@ -34,9 +34,16 @@ export default class SchaetzungManager implements BasicManager {
 				if (data.payload.Phase == FragenPhase.RUNDE_1) {
 					this.revealSchaetzungen(data.payload.Room);
 				} else if (data.payload.Phase == FragenPhase.PAUSE) {
-					this.schaetzungen.clear();
+					this.schaetzungen.set(data.payload.Room, new Map());
 				}
 			}
+		});
+
+		// Jede neue Frage startet ohne Schätzungen, sonst bleibt die alte Schätzung von
+		// Spielern stehen, die bei der neuen Frage nichts abgeben.
+		this.eventBus.registerToEvent({
+			event: 'NEXT-QUESTION',
+			listener: (data) => this.schaetzungen.set(data.payload.Room, new Map())
 		});
 	}
 
