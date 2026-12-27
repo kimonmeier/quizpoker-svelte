@@ -17,7 +17,7 @@
 	// Die eigene Kamera wird direkt gesendet und lokal angezeigt, statt sie sich selbst
 	// über eine zweite Verbindung zu schicken
 	$: isOwnCamera = $currentPlayerId == player.id;
-	$: toast = $toastStore.filter((x) => x.playerId == player.id).at(0);
+	$: toast = $toastStore.find((x) => x.playerId == player.id);
 </script>
 
 <div
@@ -26,7 +26,11 @@
 		: ''} flex flex-col rounded-3xl rounded-b-2xl border-8 border-[#1e699c] m-24 my-auto shadow-lg shadow-black text-xl relative"
 >
 	<PlayerName name={player.name} />
-	<PlayerToast {toast} />
+	{#if toast}
+		{#key toast.toastId}
+			<PlayerToast {toast} />
+		{/key}
+	{/if}
 	<VodNinjaWrapper streamId={player.streamId} publish={isOwnCamera} />
 	<PlayerEntry class="thickBorder" {player} />
 </div>

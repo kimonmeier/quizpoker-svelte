@@ -22,14 +22,16 @@ function createToastStore(): ToastStore {
 					update((toasts) => toasts.filter((x) => x.toastId != id));
 				}, 10_000);
 
-				toasts.push({
-					toastId: id,
-					playerId: playerId,
-					type: parseToastType(type),
-					chips: value ?? 0
-				});
-
-				return toasts;
+				// Pro Spieler zählt nur die neuste Aktion
+				return [
+					...toasts.filter((x) => x.playerId != playerId),
+					{
+						toastId: id,
+						playerId: playerId,
+						type: parseToastType(type),
+						chips: value ?? 0
+					}
+				];
 			})
 	};
 }
