@@ -156,6 +156,9 @@ export default class BetManager {
 	private announceWinner(roomCode: GameCode, ...wonPlayers: PlayerId[]): void {
 		if (wonPlayers.length == 1) {
 			const winner = wonPlayers[0];
+			this.historyManager.SendToRoom(roomCode, 'ROUND_WON', [
+				{ playerId: winner, chips: this.getPot(roomCode) }
+			]);
 			this.playerManager.adjustChips(
 				roomCode,
 				winner,
@@ -179,6 +182,17 @@ export default class BetManager {
 			sidePots,
 			wonPlayers,
 			this.playerManager.getPlayingPlayers(roomCode).map((x) => x.playerId)
+		);
+
+		// Wer nur seinen eigenen Einsatz aus einem Side-Pot zurückbekommt, hat nichts gewonnen
+		this.historyManager.SendToRoom(
+			roomCode,
+			'ROUND_WON',
+			result
+				.filter(
+					(x) => wonPlayers.includes(x.playerId) || x.chipsWon > this.getBetValues(x.playerId)
+				)
+				.map((x) => ({ playerId: x.playerId, chips: x.chipsWon }))
 		);
 
 		result.forEach((result) => {

@@ -5,6 +5,12 @@ import type { GameCode, PlayerId } from './OpaqueTypes.ts';
 
 export type SessionRole = 'player' | 'gamemaster' | 'viewer';
 
+export interface RoundWinner {
+	playerId: PlayerId;
+	/// Chips, die der Spieler aus dem Pot bekommt
+	chips: number;
+}
+
 export interface ServerToClientEvents {
 	/// streamId ist die VDO.Ninja Stream-ID der Kamera des Spielers
 	PLAYER_JOINED: (playerId: PlayerId, name: string, streamId: string) => void;
@@ -30,6 +36,19 @@ export interface ServerToClientEvents {
 	GIVE_PLAYER_CONTROLS: (playerId: PlayerId, minimumBet: number) => void;
 
 	TAKE_PLAYER_CONTROLS: (playerId: PlayerId) => void;
+
+	/// Verbleibende und gesamte Zeit des Spielers am Zug in Sekunden, null ohne Zeitlimit
+	TURN_TIMER: (remainingSeconds: number | null, totalSeconds: number) => void;
+
+	BLINDS_SET: (dealerId: PlayerId, smallBlindId: PlayerId, bigBlindId: PlayerId) => void;
+
+	ROUND_WON: (winners: RoundWinner[]) => void;
+
+	/// Nur an den Spieler selbst: seine Schätzung ist beim Server angekommen
+	SCHAETZUNG_ACCEPTED: (schaetzung: number) => void;
+
+	/// Nur an den Gamemaster: die Einstellungen des Raums
+	GAME_SETTINGS: (automaticPhaseChanging: boolean, turnSeconds: number) => void;
 
 	GAMEMASTER_LOGIN: (streamId: string) => void;
 

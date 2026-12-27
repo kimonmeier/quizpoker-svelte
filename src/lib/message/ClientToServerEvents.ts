@@ -50,6 +50,9 @@ export interface ClientToServerEvents {
 
 	CHANGE_AUTOMATIC_PHASE_CHANGING: (roomCode: GameCode, activated: boolean) => void;
 
+	/// Zeit pro Zug in Sekunden, 0 für kein Zeitlimit
+	SET_TURN_SECONDS: (roomCode: GameCode, seconds: number) => void;
+
 	REPORT_VISIBILITY_CHANGED: (visible: boolean) => void;
 
 	GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD: (roomCode: GameCode) => void;

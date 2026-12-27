@@ -4,7 +4,7 @@ import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppServer } from './SocketTypes.ts';
+import type { AppServer, AppSocket } from './SocketTypes.ts';
 import { NumberUtils } from '@poker-lib/utils/NumberUtils.ts';
 
 export default class SchaetzungManager {
@@ -92,6 +92,24 @@ export default class SchaetzungManager {
 		this.server
 			.to('game-master-' + roomCode)
 			.emit('MEMBER_ISSUED_SCHAETZUNG', playerId, schaetzung);
+		this.server.to(playerId).emit('SCHAETZUNG_ACCEPTED', schaetzung);
+	}
+
+	/// Schickt nach einem Neuladen dem Spieler seine eigene Schätzung wieder
+	public sendOwnSchaetzung(socket: AppSocket, roomCode: GameCode, playerId: PlayerId): void {
+		const schaetzung = this.schaetzungen.get(roomCode)?.get(playerId);
+		if (schaetzung != null) {
+			socket.emit('SCHAETZUNG_ACCEPTED', schaetzung);
+		}
+	}
+
+	/// Schickt nach einem Neuladen dem Gamemaster alle Schätzungen wieder
+	public sendAllSchaetzungen(socket: AppSocket, roomCode: GameCode): void {
+		this.schaetzungen
+			.get(roomCode)
+			?.forEach((schaetzung, playerId) =>
+				socket.emit('MEMBER_ISSUED_SCHAETZUNG', playerId, schaetzung)
+			);
 	}
 
 	public revealSchaetzungen(roomCode: GameCode): void {

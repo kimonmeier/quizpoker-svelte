@@ -2,7 +2,8 @@ import type PlayerManager from './PlayerManager.ts';
 import type BetManager from './BetManager.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
-import type { AppServer } from './SocketTypes.ts';
+import type { HistoryManager } from './HistoryManager.ts';
+import type { AppServer, AppSocket } from './SocketTypes.ts';
 import { BLIND_INCREASE } from '@poker-lib/GameConstants.ts';
 
 type Blinds = { bigBlindPlayerId: PlayerId; amount: number };
@@ -11,17 +12,22 @@ export class BlindManager {
 	private readonly playerManager: PlayerManager;
 	private readonly eventBus: QuizPokerEventBus;
 	private readonly betManager: BetManager;
+	private readonly historyManager: HistoryManager;
 	private readonly server: AppServer;
 
 	/// Die Blinds der aktuellen bzw. letzten Frage pro Raum
 	private blinds: Map<GameCode, Blinds> = new Map();
+	/// Vorschlag für die nächste Frage, solange sie noch nicht gespielt wurde
+	private suggestions: Map<GameCode, { playerId: PlayerId | null; amount: number }> = new Map();
 
 	public constructor(
+		historyManager: HistoryManager,
 		eventBus: QuizPokerEventBus,
 		playerManager: PlayerManager,
 		betManager: BetManager,
 		server: AppServer
 	) {
+		this.historyManager = historyManager;
 		this.eventBus = eventBus;
 		this.playerManager = playerManager;
 		this.betManager = betManager;
@@ -33,6 +39,7 @@ export class BlindManager {
 
 	public deleteRoom(room: GameCode): void {
 		this.blinds.delete(room);
+		this.suggestions.delete(room);
 	}
 
 	/// Der Big Blind der aktuellen Frage, 0 vor der ersten Frage
@@ -75,6 +82,22 @@ export class BlindManager {
 		// aber nicht senken.
 		const bigBlindAmount = Math.max(requestedAmount, this.getMinimumNextBigBlind(room));
 		this.blinds.set(room, { bigBlindPlayerId, amount: bigBlindAmount });
+		this.suggestions.delete(room);
+
+		// Der Dealer sitzt vor dem Small Blind. Zu zweit ist er wie beim Poker selbst der Small Blind.
+		const dealer =
+			playingPlayers.length == 2
+				? smallBlindPlayer
+				: playingPlayers[
+						(smallBlindPlayerIndex - 1 + playingPlayers.length) % playingPlayers.length
+					];
+		this.historyManager.SendAndSaveToHistory(
+			room,
+			'BLINDS_SET',
+			dealer.playerId,
+			smallBlindPlayer.playerId,
+			bigBlindPlayerId
+		);
 
 		this.betManager.addBet(room, {
 			bet: bigBlindAmount / 2,
@@ -109,8 +132,16 @@ export class BlindManager {
 			}
 		}
 
-		this.server
-			.to('game-master-' + room)
-			.emit('NEXT_BLINDS', nextBigBlindPlayerId, this.getMinimumNextBigBlind(room));
+		const amount = this.getMinimumNextBigBlind(room);
+		this.suggestions.set(room, { playerId: nextBigBlindPlayerId, amount });
+		this.server.to('game-master-' + room).emit('NEXT_BLINDS', nextBigBlindPlayerId, amount);
+	}
+
+	/// Schickt den offenen Vorschlag noch einmal, z.B. wenn der Gamemaster neu geladen hat
+	public sendSuggestion(socket: AppSocket, room: GameCode): void {
+		const suggestion = this.suggestions.get(room);
+		if (suggestion) {
+			socket.emit('NEXT_BLINDS', suggestion.playerId, suggestion.amount);
+		}
 	}
 }

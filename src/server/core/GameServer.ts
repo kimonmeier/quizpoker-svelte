@@ -39,6 +39,7 @@ export class GameServer {
 		this.playerManager = new PlayerManager(this.historyManager, this.eventBus, server);
 		this.betManager = new BetManager(this.historyManager, this.eventBus, this.playerManager);
 		this.blindManager = new BlindManager(
+			this.historyManager,
 			this.eventBus,
 			this.playerManager,
 			this.betManager,
@@ -64,6 +65,8 @@ export class GameServer {
 			this.betManager
 		);
 
+		this.eventBus.on('TURN-EXPIRED', ({ room, playerId }) => this.turnExpired(room, playerId));
+
 		this.eventBus.on('ROOM-CLOSED', ({ room }) => {
 			this.historyManager.deleteRoom(room);
 			this.betManager.deleteRoom(room);
@@ -72,6 +75,48 @@ export class GameServer {
 			this.schaetzungManager.deleteRoom(room);
 			this.roundManager.deleteRoom(room);
 		});
+	}
+
+	/// Ohne Zug innerhalb der Zeit checkt der Spieler, wenn das geht, sonst foldet er
+	private turnExpired(room: GameCode, id: PlayerId): void {
+		if (this.betManager.getBetValues(id) >= this.betManager.getHighestBet(room)) {
+			this.check(room, id);
+		} else {
+			this.fold(room, id);
+		}
+	}
+
+	private check(room: GameCode, id: PlayerId): void {
+		this.betManager.check(id);
+		this.controlsManager.moveControlsForward(room);
+	}
+
+	private fold(room: GameCode, id: PlayerId): void {
+		this.betManager.fold(id);
+		this.playerManager.fold(id);
+		this.controlsManager.moveControlsForward(room);
+	}
+
+	/// Schickt einem Client den Stand, der nicht in der History des Raums steht
+	private sendCurrentState(socket: AppSocket, id: PlayerId): void {
+		const room = this.playerManager.getRoomCodeByPlayerId(id);
+		if (!room) {
+			return;
+		}
+
+		this.controlsManager.sendTurnTimer(socket, room);
+
+		if (this.playerManager.isGameMaster(id, room)) {
+			socket.emit(
+				'GAME_SETTINGS',
+				this.roundManager.isAutomaticPhaseChanging(room),
+				this.controlsManager.getTurnSeconds(room)
+			);
+			this.schaetzungManager.sendAllSchaetzungen(socket, room);
+			this.blindManager.sendSuggestion(socket, room);
+		} else {
+			this.schaetzungManager.sendOwnSchaetzung(socket, room, id);
+		}
 	}
 
 	/// newId ist die ID für eine neue Session, sonst wird eine zufällige erzeugt
@@ -117,25 +162,23 @@ export class GameServer {
 			})
 
 			// Anmelden
-			.on('PLAYER_CONNECTING', (name, room, callback) =>
-				callback(player.connectPlayer(socket, id, room, name))
-			)
+			.on('PLAYER_CONNECTING', (name, room, callback) => {
+				callback(player.connectPlayer(socket, id, room, name));
+				this.sendCurrentState(socket, id);
+			})
 			.on('PUBLIC_CONNECTING', (room, callback) => {
 				player.connectViewer(socket, id, room);
 				callback(true);
+				this.sendCurrentState(socket, id);
 			})
-			.on('GAME_MASTER_CONNECTING', (twitchName, callback) =>
-				callback(id, player.connectGameMaster(socket, id, twitchName))
-			)
+			.on('GAME_MASTER_CONNECTING', (twitchName, callback) => {
+				callback(id, player.connectGameMaster(socket, id, twitchName));
+				this.sendCurrentState(socket, id);
+			})
 
 			// Aktionen der Spieler
 			.on('SCHAETZUNG_ABGEBEN', (value) => schaetzung.schaetzungAbgeben(id, value))
-			.on('CHECK', () =>
-				inRoom((room) => {
-					bet.check(id);
-					controls.moveControlsForward(room);
-				})
-			)
+			.on('CHECK', () => inRoom((room) => this.check(room, id)))
 			.on('CALL', () =>
 				inRoom((room) => {
 					bet.call(id);
@@ -148,13 +191,7 @@ export class GameServer {
 					controls.raise(room, id);
 				})
 			)
-			.on('FOLD', () =>
-				inRoom((room) => {
-					bet.fold(id);
-					player.fold(id);
-					controls.moveControlsForward(room);
-				})
-			)
+			.on('FOLD', () => inRoom((room) => this.fold(room, id)))
 			.on('REPORT_VISIBILITY_CHANGED', (visible) => player.reportVisibility(id, visible))
 
 			// Aktionen des Gamemasters
@@ -174,6 +211,7 @@ export class GameServer {
 			.on('CHANGE_AUTOMATIC_PHASE_CHANGING', (room, activated) =>
 				round.setAutomaticPhaseChanging(room, activated)
 			)
+			.on('SET_TURN_SECONDS', (room, seconds) => controls.setTurnSeconds(room, seconds))
 			.on('GIVE_PLAYER_CONTROLS', (room, playerId) =>
 				controls.givePlayerControlsByGameMaster(room, playerId)
 			)
@@ -189,6 +227,7 @@ export class GameServer {
 
 		if (resumed) {
 			player.rejoin(socket, id);
+			this.sendCurrentState(socket, id);
 		} else {
 			socket.emit('SESSION', id, null, null);
 		}

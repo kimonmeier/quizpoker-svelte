@@ -1,5 +1,6 @@
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
+import { MAX_TURN_SECONDS } from '@poker-lib/GameConstants.ts';
 import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEvents.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import type { AppSocket } from './SocketTypes.ts';
@@ -68,7 +69,12 @@ export class PermissionGuard {
 			CHANGE_PHASE: (uuid, [room, phase]) =>
 				this.gameMaster(uuid, room) ??
 				(Object.values(FragenPhase).includes(phase as FragenPhase) ? null : 'Ungültige Phase'),
-			CHANGE_AUTOMATIC_PHASE_CHANGING: (uuid, [room]) => this.gameMaster(uuid, room),
+			CHANGE_AUTOMATIC_PHASE_CHANGING: (uuid, [room, activated]) =>
+				this.gameMaster(uuid, room) ?? (typeof activated === 'boolean' ? null : 'Ungültiger Wert'),
+			SET_TURN_SECONDS: (uuid, [room, seconds]) =>
+				this.gameMaster(uuid, room) ??
+				this.amount(seconds) ??
+				((seconds as number) <= MAX_TURN_SECONDS ? null : 'Zeit pro Zug ist zu lang'),
 			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD: (uuid, [room]) => this.gameMaster(uuid, room),
 			GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_PLAYERS: (uuid, [room, playerId]) =>
 				this.gameMaster(uuid, room) ?? this.playerOfRoom(playerId, room)

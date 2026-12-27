@@ -3,11 +3,18 @@ import type { Player } from '@server/entities/Player.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type BetManager from './BetManager.ts';
 import type { BlindManager } from './BlindManager.ts';
+import type { AppSocket } from './SocketTypes.ts';
 import type { HistoryManager } from './HistoryManager.ts';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase.ts';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus.ts';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes.ts';
 import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants.ts';
+
+type TurnTimer = {
+	timeout: ReturnType<typeof setTimeout>;
+	endsAt: number;
+	totalSeconds: number;
+};
 
 export class ControlsManager {
 	private readonly historyManager: HistoryManager;
@@ -19,6 +26,9 @@ export class ControlsManager {
 	private currentPlayerInControl: Map<GameCode, PlayerId | null> = new Map();
 	private lastPlayerToBet: Map<GameCode, PlayerId | null> = new Map();
 	private bigBlindId: Map<GameCode, PlayerId | null> = new Map();
+	/// Zeit pro Zug in Sekunden, ohne Eintrag oder mit 0 gibt es kein Zeitlimit
+	private turnSeconds: Map<GameCode, number> = new Map();
+	private turnTimers: Map<GameCode, TurnTimer> = new Map();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -49,6 +59,8 @@ export class ControlsManager {
 	}
 
 	public deleteRoom(room: GameCode): void {
+		this.stopTurnTimer(room);
+		this.turnSeconds.delete(room);
 		this.currentPlayerInControl.delete(room);
 		this.lastPlayerToBet.delete(room);
 		this.bigBlindId.delete(room);
@@ -63,6 +75,52 @@ export class ControlsManager {
 
 	public getPlayerInControl(room: GameCode): PlayerId | null {
 		return this.currentPlayerInControl.get(room) ?? null;
+	}
+
+	public getTurnSeconds(room: GameCode): number {
+		return this.turnSeconds.get(room) ?? 0;
+	}
+
+	/// Eine neue Zeit gilt ab dem nächsten Zug. Ausschalten beendet auch den laufenden Timer.
+	public setTurnSeconds(room: GameCode, seconds: number): void {
+		this.turnSeconds.set(room, seconds);
+
+		if (seconds == 0 && this.turnTimers.has(room)) {
+			this.stopTurnTimer(room);
+			this.historyManager.SendToRoom(room, 'TURN_TIMER', null, 0);
+		}
+	}
+
+	/// Schickt einem dazugekommenen Client die restliche Zeit. Sie steht nicht in der History,
+	/// weil sie dort veraltet wäre.
+	public sendTurnTimer(socket: AppSocket, room: GameCode): void {
+		const timer = this.turnTimers.get(room);
+		if (timer) {
+			socket.emit('TURN_TIMER', (timer.endsAt - Date.now()) / 1000, timer.totalSeconds);
+		}
+	}
+
+	private startTurnTimer(room: GameCode, playerId: PlayerId): void {
+		this.stopTurnTimer(room);
+
+		const totalSeconds = this.getTurnSeconds(room);
+		if (totalSeconds <= 0) {
+			return;
+		}
+
+		const milliseconds = totalSeconds * 1000;
+		const timeout = setTimeout(() => {
+			this.turnTimers.delete(room);
+			this.eventBus.emit('TURN-EXPIRED', { room, playerId });
+		}, milliseconds);
+
+		this.turnTimers.set(room, { timeout, endsAt: Date.now() + milliseconds, totalSeconds });
+		this.historyManager.SendToRoom(room, 'TURN_TIMER', totalSeconds, totalSeconds);
+	}
+
+	private stopTurnTimer(room: GameCode): void {
+		clearTimeout(this.turnTimers.get(room)?.timeout);
+		this.turnTimers.delete(room);
 	}
 
 	public givePlayerControlsByGameMaster(roomCode: GameCode, playerId: PlayerId): void {
@@ -135,9 +193,12 @@ export class ControlsManager {
 			playerId,
 			this.getMinimumRaiseTo(room)
 		);
+		this.startTurnTimer(room, playerId);
 	}
 
 	private takePlayerControls(room: GameCode): void {
+		this.stopTurnTimer(room);
+
 		const playerInControl = this.currentPlayerInControl.get(room);
 		if (!playerInControl) {
 			return;
