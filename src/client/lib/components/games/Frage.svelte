@@ -33,8 +33,8 @@
 		font-size: clamp(1.125rem, 4.5cqw, 1.75rem);
 	}
 
-	/* Auf einem niedrigen Spielfeld steht der Titel neben dem Text statt darüber */
-	@container board (max-height: 26rem) {
+	/* Bei wenig Höhe steht der Titel neben dem Text statt darüber */
+	@container entries (max-height: 24rem) {
 		.entry {
 			flex-direction: row;
 			gap: 0.75rem;

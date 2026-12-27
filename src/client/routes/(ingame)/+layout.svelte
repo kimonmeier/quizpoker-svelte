@@ -52,7 +52,8 @@
 			<div
 				class="h-full w-full rounded-3xl border-[6px] border-indigo-600 bg-neutral-900 shadow-xl shadow-black"
 			>
-				<GameBoard />
+				<!-- Ohne Karte darüber ist das Spielfeld hoch genug für die grosse Kamera -->
+				<GameBoard largeCam={boardSeat.rowStart == 1} />
 			</div>
 		</div>
 		{#each $playerStore as player, i (player.id)}
