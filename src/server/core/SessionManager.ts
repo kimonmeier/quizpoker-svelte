@@ -8,7 +8,6 @@ export class SessionManager {
 	private readonly gracePeriodMs: number;
 
 	private sessions: Map<string, PlayerId> = new Map();
-	private connected: Set<PlayerId> = new Set();
 	private removalTimers: Map<PlayerId, ReturnType<typeof setTimeout>> = new Map();
 
 	/// gracePeriodMs: so lange wartet der Server nach einem Verbindungsabbruch, bevor er den
@@ -25,20 +24,18 @@ export class SessionManager {
 		const validToken = SessionManager.isValidToken(token) ? token : null;
 		const existingId = validToken ? this.sessions.get(validToken) : undefined;
 
-		// Eine Session, die noch verbunden ist, wird nicht übernommen. Sonst könnte z.B. ein
-		// duplizierter Tab, der den Token mitkopiert, den Spieler im ersten Tab übernehmen.
-		if (existingId && !this.connected.has(existingId)) {
+		// Auch eine Session, die noch als verbunden gilt, wird fortgesetzt. Nach einem Neuladen
+		// oder einem Netzwerkausfall bemerkt der Server das Ende der alten Verbindung oft erst,
+		// wenn die neue schon da ist.
+		if (existingId) {
 			clearTimeout(this.removalTimers.get(existingId));
 			this.removalTimers.delete(existingId);
-			this.connected.add(existingId);
 			return { id: existingId, resumed: true };
 		}
 
-		// Ein bereits vergebener Token wird für eine neue Session nicht noch einmal verwendet
-		if (validToken && !existingId) {
+		if (validToken) {
 			this.sessions.set(validToken, newId);
 		}
-		this.connected.add(newId);
 		return { id: newId, resumed: false };
 	}
 
@@ -46,8 +43,6 @@ export class SessionManager {
 	/// wird onExpired aufgerufen. Mit immediately ohne Wartezeit, z.B. für Verbindungen,
 	/// die nie einem Raum beigetreten sind.
 	public close(id: PlayerId, onExpired: () => void, immediately = false): void {
-		this.connected.delete(id);
-
 		const expire = () => {
 			this.removalTimers.delete(id);
 			this.forget(id);

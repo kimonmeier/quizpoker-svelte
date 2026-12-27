@@ -29,6 +29,8 @@ export class GameServer {
 	public readonly roundManager: RoundManager;
 	public readonly permissionGuard: PermissionGuard;
 	private readonly sessions: SessionManager;
+	/// Die aktuelle Verbindung jeder Session
+	private readonly sockets: Map<PlayerId, AppSocket> = new Map();
 
 	public constructor(server: AppServer, reconnectGracePeriodMs = RECONNECT_GRACE_PERIOD_MS) {
 		this.sessions = new SessionManager(reconnectGracePeriodMs);
@@ -122,6 +124,12 @@ export class GameServer {
 	/// newId ist die ID für eine neue Session, sonst wird eine zufällige erzeugt
 	public connect(socket: AppSocket, newId?: PlayerId): PlayerId {
 		const { id, resumed } = this.sessions.open(socket.handshake?.auth?.token, newId);
+		const replaced = this.sockets.get(id);
+		this.sockets.set(id, socket);
+		if (replaced) {
+			replaced.emit('SESSION_REPLACED');
+			replaced.disconnect(true);
+		}
 		socket.join(id);
 
 		// Zuerst die Prüfung, damit abgelehnte Events keinen Manager erreichen
@@ -142,6 +150,11 @@ export class GameServer {
 
 		socket
 			.on('disconnect', () => {
+				// Eine neuere Verbindung hat die Session schon übernommen
+				if (this.sockets.get(id) !== socket) {
+					return;
+				}
+				this.sockets.delete(id);
 				player.reportVisibility(id, false);
 
 				// Der Spieler bleibt bis zum Ablauf der Wartezeit im Spiel und kann zurückkehren

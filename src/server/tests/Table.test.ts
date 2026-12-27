@@ -104,6 +104,23 @@ describe('Blinds und Gewinner', () => {
 });
 
 describe('Neuladen', () => {
+	it('übernimmt die Session, auch wenn der Server den Abbruch noch nicht bemerkt hat', () => {
+		vi.useFakeTimers();
+		const table = new TestTable(['a', 'b'], 60_000);
+		const old = table.gameMaster;
+
+		const again = table.connect('neu', 'g'.repeat(32));
+		expect(again.id).toBe('gamemaster');
+		expect(again.last('SESSION')).toEqual(['gamemaster', table.room, 'gamemaster']);
+		expect(old.last('SESSION_REPLACED')).toEqual([]);
+		expect(old.rooms.size).toBe(0);
+
+		// Das verspätete Ende der alten Verbindung darf die neue nicht entfernen
+		vi.advanceTimersByTime(120_000);
+		vi.useRealTimers();
+		expect(table.game.playerManager.isGameMaster('gamemaster' as PlayerId, table.room)).toBe(true);
+	});
+
 	it('gibt dem Spieler seine Schätzung zurück, ohne sie anderen zu zeigen', () => {
 		const table = new TestTable(['a', 'b'], 60_000);
 		table.playQuestion('b');

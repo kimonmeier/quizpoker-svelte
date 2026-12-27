@@ -60,6 +60,10 @@ export interface ServerToClientEvents {
 	/// enthält es Raum und Rolle, sonst ist roomCode null.
 	SESSION: (playerId: PlayerId, roomCode: GameCode | null, role: SessionRole | null) => void;
 
+	/// Dieselbe Session wurde mit einer neueren Verbindung fortgesetzt, z.B. in einem duplizierten
+	/// Tab. Der Server trennt danach diese Verbindung.
+	SESSION_REPLACED: () => void;
+
 	/// Umschliesst das Nachspielen der History beim Beitreten: true davor, false danach.
 	/// Während des Nachspielens spielt der Client keine Sounds ab.
 	HISTORY_REPLAY: (replaying: boolean) => void;
