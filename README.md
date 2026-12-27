@@ -17,12 +17,24 @@ liegt, den Pot.
 Mit jeder Frage steigt der Big Blind um 100, ein Raise muss mindestens um den Big Blind
 erhöhen. Die Werte stehen in [`src/lib/GameConstants.ts`](src/lib/GameConstants.ts).
 
+Der Gamemaster sieht immer den nächsten Schritt als grossen Knopf. Auf Wunsch gibt es ein
+Zeitlimit pro Zug: Danach checkt der Spieler automatisch, oder er foldet, wenn ein Einsatz offen
+ist. Die Fragen bleiben im Browser des Gamemasters gespeichert.
+
+Spieler steuern mit der Leiste am unteren Rand oder mit der Tastatur:
+
+| Taste       | Aktion                                   |
+| ----------- | ---------------------------------------- |
+| `C`         | Check oder Call                          |
+| `R`         | Raise-Betrag eingeben, `Enter` bestätigt |
+| `F` zweimal | Fold                                     |
+
 ## Rollen
 
 | Rolle      | Adresse                    | Beschreibung                                         |
 | ---------- | -------------------------- | ---------------------------------------------------- |
 | Gamemaster | `/?gamemaster`             | Eröffnet den Raum und steuert Fragen, Phasen, Blinds |
-| Spieler    | `/`                        | Tritt mit Name und Room Code bei                     |
+| Spieler    | `/?roomCode=<Code>`        | Tritt mit Name und Room Code bei                     |
 | Zuschauer  | `/?public&roomCode=<Code>` | Ansicht für den Stream, z.B. als OBS-Browserquelle   |
 
 Wer die Seite neu lädt oder kurz die Verbindung verliert, kommt innerhalb von 60 Sekunden mit
@@ -64,12 +76,12 @@ Der Spielserver liest den Port aus der Umgebungsvariable `PORT`, ohne Angabe 300
 ```bash
 npm run client::check   # Typen (svelte-check)
 npm run lint            # Prettier und ESLint
-npm test                # Tests des Spielservers (Vitest)
+npm test                # Tests (Vitest)
 npm run client::build   # Build des Frontends
 ```
 
 Die Tests in `src/server/tests` spielen ganze Runden an einem Tisch im Speicher durch, ohne
-Netzwerk und Browser. Dieselben Prüfungen laufen in der CI, bevor die Docker-Images gebaut werden.
+Netzwerk und Browser, die in `src/client` prüfen Ablauf und Sitzordnung. Dieselben Prüfungen laufen in der CI, bevor die Docker-Images gebaut werden.
 
 ## Deployment
 

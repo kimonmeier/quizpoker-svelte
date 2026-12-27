@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { App } from '@client/lib/services/GameManager';
 	import { hasJoined } from '@client/lib/stores/CredentialStore';
-	import { onMount } from 'svelte';
+	import { browser } from '$app/environment';
 	import '../app.css';
 	import {
 		backgroundMusicIntenseVolume,
@@ -28,11 +28,11 @@
 
 	// Nach einem Neuladen verbindet sich der Tab wieder. Der Server erkennt ihn am
 	// Session-Token und schickt Raum, Rolle und den aktuellen Spielstand.
-	onMount(() => {
-		if (hasJoined()) {
-			App.getInstance().startApp();
-		}
-	});
+	// Nicht erst in onMount: das läuft bei den Unterseiten früher, und der Cheating-Schutz
+	// braucht dort schon eine Verbindung.
+	if (browser && hasJoined()) {
+		App.getInstance().startApp();
+	}
 </script>
 
 <slot></slot>

@@ -1,3 +1,3 @@
-import { writable } from 'svelte/store';
+import { persisted } from './Persisted';
 
-export const videoActivated = writable<boolean>(false);
+export const videoActivated = persisted<boolean>('quizpoker-video', false);

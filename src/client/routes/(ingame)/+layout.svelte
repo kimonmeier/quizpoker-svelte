@@ -1,5 +1,6 @@
 <script lang="ts">
-	import PlayerControlsModal from '@client/lib/components/controls/PlayerControlsModal.svelte';
+	import SettingsModal from '@client/lib/components/controls/SettingsModal.svelte';
+	import ChipFlight from '@client/lib/components/games/ChipFlight.svelte';
 	import GameBoard from '@client/lib/components/games/GameBoard.svelte';
 	import PlayerCard from '@client/lib/components/player/PlayerCard.svelte';
 	import { playerStore } from '@client/lib/stores/PlayerStore';
@@ -7,44 +8,25 @@
 	import BackgroundVideo from '@client/lib/assets/background.mp4';
 	import { onMount } from 'svelte';
 	import { videoActivated } from '@client/lib/stores/SettingStore';
+	import { getBoardSeat, getSeats, TABLE_ROWS, type Seat } from '@client/lib/services/TableLayout';
 
-	let steuerungVisible = false;
+	let settingsVisible = false;
 
 	onMount(() => {
 		// Ohne vorherige Benutzeraktion lehnt der Browser den Vollbildmodus ab
 		document.documentElement.requestFullscreen().catch(() => {});
 	});
 
-	function getAnzCols(playerLength: number): number {
-		if (playerLength > 5) {
-			return 6;
-		}
+	const gridArea = (seat: Seat) =>
+		`grid-column: ${seat.column}; grid-row: ${seat.rowStart} / span ${seat.rowSpan}`;
 
-		return 5;
-	}
-
-	function getRowStart(playerLength: number): number {
-		if (playerLength == 4) {
-			return 2;
-		}
-
-		return 3;
-	}
-
-	function getRowSpan(playerLength: number): number {
-		if (playerLength > 5) {
-			return 4;
-		}
-
-		return 3;
-	}
-
-	$: playerLength = $playerStore.length;
+	$: seats = getSeats($playerStore.length);
+	$: boardSeat = getBoardSeat($playerStore.length);
 </script>
 
 {#if $videoActivated}
 	<video
-		class="absolute top-0 left-0 w-full h-full -z-50 blur-md"
+		class="absolute left-0 top-0 -z-50 h-full w-full object-cover blur-md"
 		autoplay
 		muted
 		loop
@@ -53,35 +35,42 @@
 		<source src={BackgroundVideo} type="video/mp4" />
 	</video>
 {/if}
+
 <button
-	class="absolute z-0 w-12 h-12 top-0 left-0 hover:text-white text-transparent"
-	on:click={() => (steuerungVisible = !steuerungVisible)}
+	class="absolute left-1 top-1 z-10 rounded-full bg-black/40 p-1.5 text-2xl text-white/60 hover:text-white"
+	aria-label="Einstellungen"
+	title="Einstellungen"
+	on:click={() => (settingsVisible = true)}
 >
-	<Icon icon="mdi:cog" height="100%"></Icon>
+	<Icon icon="mdi:cog" />
 </button>
-<PlayerControlsModal bind:showModal={steuerungVisible} />
-<div
-	class="grid grid-cols-6 grid-rows-{getAnzCols(playerLength)} h-full w-full {$videoActivated
-		? 'bg-transparent'
-		: ''}"
->
-	<div
-		class="col-span-2 col-start-3 row-start-{getRowStart(playerLength)} row-span-{getRowSpan(
-			playerLength
-		)} h-full w-full from-neutral-900 to-neutral-900 bg-gradient-to-b {playerLength != 4
-			? 'border-b-0 rounded-b-none'
-			: ''}  border-8 border-indigo-600 px-3 shadow-xl shadow-black rounded-3xl"
-	>
-		<GameBoard />
+<SettingsModal bind:showModal={settingsVisible} />
+
+<div class="flex h-screen w-full flex-col overflow-hidden">
+	<div class="seats min-h-0 flex-1 p-2" style="--rows: {TABLE_ROWS}">
+		<div class="min-h-0 p-2" style={gridArea(boardSeat)}>
+			<div
+				class="h-full w-full rounded-3xl border-[6px] border-indigo-600 bg-neutral-900 shadow-xl shadow-black"
+			>
+				<GameBoard />
+			</div>
+		</div>
+		{#each $playerStore as player, i (player.id)}
+			<div class="min-h-0 min-w-0" style={gridArea(seats[i])}>
+				<PlayerCard {player} />
+			</div>
+		{/each}
 	</div>
-	{#each $playerStore as player (player.id)}
-		<PlayerCard class="col-span-2 row-span-2" {player} />
-	{/each}
 
-	{#if $playerStore.length == 4}
-		<div class="col-span-2 row-span-2 col-start-3 row-start-1"></div>
-	{/if}
+	<!-- Spieler haben hier ihre Leiste, Zuschauer nichts -->
+	<slot />
 </div>
+<ChipFlight />
 
-<!-- Die Unterseiten play und public zeigen nichts an, ihre Layouts brauchen aber den Slot -->
-<slot />
+<style>
+	.seats {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+		grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+	}
+</style>

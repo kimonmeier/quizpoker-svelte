@@ -1,50 +1,34 @@
 <script lang="ts">
-	import PlayerEntryChips from './PlayerEntryChips.svelte';
+	import PlayerEntryField from './PlayerEntryField.svelte';
 	import PlayerEntrySchaetzung from './PlayerEntrySchaetzung.svelte';
-	import PlayerEntryBet from './PlayerEntryBet.svelte';
 	import type { PlayerModel } from '@client/lib/models/Player';
 	import { schaetzungStore } from '@client/lib/stores/SchaetzungenStore';
 	import { chipStore } from '@client/lib/stores/GameStore';
 	import { MemberStatus } from '@poker-lib/enums/MemberStatus';
-	import { currentPlayerId } from '@client/lib/stores/CredentialStore';
-	import PlayerCardControls from './PlayerCardControls.svelte';
-
-	let cssClass: string = '';
-	export { cssClass as class };
 
 	export let player: PlayerModel;
 
-	let isHovering: boolean = false;
-
-	$: chips = $chipStore.find((x) => x.playerId == player.id);
+	$: entry = $chipStore.find((x) => x.playerId == player.id);
+	$: chips = entry?.chips ?? 0;
+	$: bet = entry?.bet ?? 0;
+	$: isAllIn = chips > 0 && bet == chips;
+	$: isPleite = player.playerStatus == MemberStatus.PLEITE || chips == 0;
 	$: schaetzung = $schaetzungStore.find((x) => x.playerId == player.id);
 </script>
 
-<div
-	role="group"
-	class="{cssClass} grid grid-cols-3 gap-3 justify-center items-center rounded-b-md h-14 bg-[#1e699c]"
-	on:mouseover={() => (isHovering = player.id == $currentPlayerId)}
-	on:mouseleave={() => (isHovering = false)}
-	on:focus={() => (isHovering = player.id == $currentPlayerId)}
->
-	{#if isHovering}
-		<PlayerCardControls playerId={player.id} />
+<div class="flex h-[3.25rem] shrink-0 gap-1.5 rounded-b-lg bg-[#1e699c] p-1 [&>*]:flex-1">
+	{#if isPleite}
+		<PlayerEntryField label="Chips" class="bg-red-600">Pleite</PlayerEntryField>
 	{:else}
-		<PlayerEntryChips
-			{chips}
-			class="flex-grow {player.playerStatus === MemberStatus.PLEITE
-				? 'rounded-none'
-				: 'rounded-r-lg'}"
-		/>
-		{#if player.playerStatus != MemberStatus.PLEITE && chips?.chips != 0}
-			<PlayerEntrySchaetzung {schaetzung} />
-			<PlayerEntryBet chipEntry={chips} memberStatus={player.playerStatus} />
-		{/if}
+		<PlayerEntryField label="Chips" class={isAllIn ? 'bg-yellow-600' : 'bg-gray-600'}>
+			{isAllIn ? 'All-in' : (chips - bet).toLocaleString()}
+		</PlayerEntryField>
+		<PlayerEntrySchaetzung {schaetzung} />
+		<PlayerEntryField
+			label="Einsatz"
+			class={player.playerStatus == MemberStatus.ON ? 'bg-pink-600' : 'bg-red-600'}
+		>
+			{player.playerStatus == MemberStatus.ON ? bet.toLocaleString() : 'Fold'}
+		</PlayerEntryField>
 	{/if}
 </div>
-
-<style>
-	.thickBorder {
-		border-top: 8px solid #1e699c;
-	}
-</style>

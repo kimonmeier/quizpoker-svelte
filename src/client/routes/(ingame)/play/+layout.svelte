@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { CheatingDetector } from '@client/lib/services/CheatingManager';
+	import PlayerActionBar from '@client/lib/components/controls/PlayerActionBar.svelte';
 	import { onMount } from 'svelte';
 
 	// Nur Spieler melden, ob sie auf der Seite sind, Zuschauer auf /public nicht
@@ -12,4 +13,5 @@
 	});
 </script>
 
+<PlayerActionBar />
 <slot />

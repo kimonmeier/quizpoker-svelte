@@ -2,30 +2,53 @@
 	import { fly } from 'svelte/transition';
 
 	export let title: string;
+	export let highlight = false;
 </script>
 
 <div
-	transition:fly={{ duration: 1_000, x: 1000, opacity: 1.0 }}
-	class="bg-zinc-800 rounded-3xl w-full col-span-3 flex flex-row text-2xl shadow-lg shadow-black"
+	in:fly={{ duration: 700, x: 300 }}
+	class="entry flex max-h-44 min-h-0 overflow-hidden rounded-2xl px-4 py-1.5 shadow-lg shadow-black
+		{highlight ? 'bg-indigo-700' : 'bg-zinc-800'}"
 >
-	<div
-		class="w-10 bg-zinc-900 shadowRight shadow-black rounded-l-3xl vertical flex h-full justify-center items-center"
-	>
+	<div class="title shrink-0 text-sm {highlight ? 'text-indigo-100' : 'text-indigo-300'}">
 		{title}
 	</div>
-	<div
-		class="flex-grow flex flex-col text-xl justify-center items-center overflow-clip text-center px-3"
-	>
+	<div class="text min-h-0 overflow-y-auto text-balance text-center leading-snug">
 		<slot />
 	</div>
 </div>
 
 <style>
-	.vertical {
-		writing-mode: vertical-lr;
+	/* Lange Texte bekommen mehr Höhe als kurze */
+	.entry {
+		flex: 1 1 auto;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 	}
 
-	.shadowRight {
-		box-shadow: 10px 0px 20px 0px rgb(0 0 0 / 20%);
+	.text {
+		width: 100%;
+		scrollbar-width: none;
+		font-size: clamp(1.125rem, 4.5cqw, 1.75rem);
+	}
+
+	/* Auf einem niedrigen Spielfeld steht der Titel neben dem Text statt darüber */
+	@container board (max-height: 26rem) {
+		.entry {
+			flex-direction: row;
+			gap: 0.75rem;
+			padding-block: 0.25rem;
+		}
+
+		.title {
+			width: 4.5rem;
+		}
+
+		.text {
+			font-size: 1.05rem;
+			line-height: 1.2;
+			margin-right: 4.5rem;
+		}
 	}
 </style>

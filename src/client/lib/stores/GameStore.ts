@@ -1,6 +1,7 @@
 import { writable, type Readable } from 'svelte/store';
 import type { ChipsModel } from '../models/Chips';
 import type { GameState } from '../models/Poker';
+import type { RoundWinner } from '@poker-lib/message/ServerToClientEvents';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase';
 import { START_CHIPS } from '@poker-lib/GameConstants';
@@ -59,10 +60,27 @@ function createChipsStore(): ChipsStore {
 
 export const chipStore = createChipsStore();
 
-export const gameStarted = writable<boolean>(false);
 export const gameStateStore = writable<GameState>({
 	currentPhase: FragenPhase.PAUSE,
 	currentFrage: null
 });
 export const gamePot = writable<number>(0);
+
+export interface Blinds {
+	dealerId: PlayerId;
+	smallBlindId: PlayerId;
+	bigBlindId: PlayerId;
+}
+export const blinds = writable<Blinds | null>(null);
+
+/// Zeitlimit des laufenden Zugs, endsAt in Millisekunden nach der Uhr dieses Browsers
+export interface TurnTimer {
+	endsAt: number;
+	totalSeconds: number;
+}
+export const turnTimer = writable<TurnTimer | null>(null);
+
+/// Die Gewinner der letzten Frage, solange sie gefeiert werden
+export const roundWinners = writable<RoundWinner[]>([]);
+
 export const gameCode = writable<GameCode | null>(null);

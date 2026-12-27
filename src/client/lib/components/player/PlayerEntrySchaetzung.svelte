@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PlayerEntryField from './PlayerEntryField.svelte';
 	import type { GameState } from '@client/lib/models/Poker';
 	import type { Schaetzung } from '@client/lib/models/Schaetzung';
 	import { gameStateStore } from '@client/lib/stores/GameStore';
@@ -7,8 +8,6 @@
 	import { MemberStatus } from '@poker-lib/enums/MemberStatus';
 	import { NumberUtils } from '@poker-lib/utils/NumberUtils';
 
-	let cssClass = '';
-	export { cssClass as class };
 	export let schaetzung: Schaetzung | undefined;
 
 	function isClosestToAnswer(
@@ -41,18 +40,17 @@
 
 		return myDifference === minDifference || myDifference < minDifference;
 	}
+	$: isClosest = isClosestToAnswer(schaetzung, $gameStateStore, $schaetzungStore);
 </script>
 
-<div
-	class="{cssClass} {isClosestToAnswer(schaetzung, $gameStateStore, $schaetzungStore)
-		? 'pulse'
-		: ''} bg-orange-400 h-full flex rounded-lg text-center justify-center items-center shadow-md shadow-slate-700"
->
-	{schaetzung?.schaetzung ?? 'Schätzung'}
+<div class="flex min-w-0 rounded-lg [&>*]:flex-1" class:closest={isClosest}>
+	<PlayerEntryField label="Schätzung" class="bg-orange-600">
+		{schaetzung?.schaetzung?.toLocaleString() ?? '–'}
+	</PlayerEntryField>
 </div>
 
 <style>
-	.pulse {
+	.closest {
 		animation: pulse-animation 5s infinite linear;
 	}
 

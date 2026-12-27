@@ -1,13 +1,14 @@
 import { writable } from 'svelte/store';
 import type { Frage } from '../models/Frage';
-import type { PageEvent } from '../models/PageEvent';
-import type { PlayerModel } from '../models/Player';
 import { START_BIG_BLIND } from '@poker-lib/GameConstants';
+import type { PlayerId } from '@poker-lib/message/OpaqueTypes';
+import { persisted } from './Persisted';
 
-export const gameMasterFrage = writable<Frage[]>([]);
-export const gameMasterAutoChangePhase = writable<boolean>(true);
-export const currentGameMasterFrage = writable<Frage | null>(null);
-export const playerPageEvents = writable<PageEvent[]>([]);
-export const bigBlindPlayer = writable<PlayerModel | null>(null);
-export const bigBlindAmount = writable<number>(START_BIG_BLIND);
+/// Die vorbereiteten Fragen, sie bleiben auch nach einem Neuladen erhalten
+export const gameMasterFragen = persisted<Frage[]>('quizpoker-fragen', []);
+/// Beide Einstellungen kommen vom Server, siehe GAME_SETTINGS
+export const automaticPhaseChanging = writable<boolean>(true);
+export const turnSeconds = writable<number>(0);
+export const nextBigBlindPlayerId = writable<PlayerId | null>(null);
+export const nextBigBlindAmount = writable<number>(START_BIG_BLIND);
 export const streamerName = writable<string | null>(null);

@@ -22,7 +22,7 @@ function createSchaetzungStore(): SchaetzungStore {
 
 				return x;
 			});
-			schaetzungAbgegeben.set(false);
+			ownSchaetzung.set(null);
 		},
 		setSchaetzung: (playerId: PlayerId, schaetzung: number) =>
 			update((x) => {
@@ -46,4 +46,6 @@ function createSchaetzungStore(): SchaetzungStore {
 }
 
 export const schaetzungStore = createSchaetzungStore();
-export const schaetzungAbgegeben = writable<boolean>(true);
+/// Die eigene Schätzung, sobald der Server sie angenommen hat. Sie steht nicht im
+/// schaetzungStore, denn dort zählt sie als für alle aufgedeckt.
+export const ownSchaetzung = writable<number | null>(null);

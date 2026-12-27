@@ -3,15 +3,24 @@ import { minimumBet, playerStore, playerWhichHasControl } from '../stores/Player
 import {
 	currentPlayerId,
 	gameMasterStreamId,
+	forgetSessionToken,
 	getSessionToken,
 	isGamemaster,
 	isLoggedIn,
 	rememberJoined,
-	sessionLost
+	sessionEndReason
 } from '../stores/CredentialStore';
 import { get } from 'svelte/store';
-import { chipStore, gameCode, gamePot, gameStateStore } from '../stores/GameStore';
-import { schaetzungStore } from '../stores/SchaetzungenStore';
+import {
+	blinds,
+	chipStore,
+	gameCode,
+	gamePot,
+	gameStateStore,
+	roundWinners,
+	turnTimer
+} from '../stores/GameStore';
+import { ownSchaetzung, schaetzungStore } from '../stores/SchaetzungenStore';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus';
 import { toastStore } from '../stores/ToastStore';
 import {
@@ -20,12 +29,25 @@ import {
 	soundEffectsStore
 } from '../stores/SoundStore';
 import { io, type Socket } from 'socket.io-client';
-import type { ServerToClientEvents, SessionRole } from '@poker-lib/message/ServerToClientEvents';
+import type {
+	RoundWinner,
+	ServerToClientEvents,
+	SessionRole
+} from '@poker-lib/message/ServerToClientEvents';
 import type { ClientToServerEvents } from '@poker-lib/message/ClientToServerEvents';
 import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 import type { MemberAction } from '@poker-lib/enums/MemberAction';
 import { FragenPhase } from '@poker-lib/enums/FragenPhase';
-import { bigBlindAmount, bigBlindPlayer, streamerName } from '../stores/GameMasterStore';
+import {
+	automaticPhaseChanging,
+	nextBigBlindAmount,
+	nextBigBlindPlayerId,
+	streamerName,
+	turnSeconds
+} from '../stores/GameMasterStore';
+
+/// So lange wird der Gewinner gefeiert
+const WINNER_DURATION_MS = 9_000;
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -43,6 +65,7 @@ export class App {
 	private client!: AppSocket;
 	/// Während der Server die History nachspielt, keine Sounds abspielen
 	private replayingHistory = false;
+	private winnerTimeout: ReturnType<typeof setTimeout> | undefined;
 
 	private constructor() {
 		App.instance = this;
@@ -60,7 +83,7 @@ export class App {
 
 		this.client = io({
 			// Mit dem Token setzt der Server nach einem Abbruch oder Neuladen die Session fort
-			auth: { token: getSessionToken() },
+			auth: (callback) => callback({ token: getSessionToken() }),
 			autoConnect: true,
 			reconnection: true,
 			reconnectionAttempts: 10000
@@ -98,6 +121,20 @@ export class App {
 			.on('STATUS_CHANGED', (id, status) => this.changePlayerStatus(id, status))
 			.on('GIVE_PLAYER_CONTROLS', (id, minimumBet) => this.givePlayerControl(id, minimumBet))
 			.on('TAKE_PLAYER_CONTROLS', () => this.takePlayerControl())
+			.on('TURN_TIMER', (remaining, total) =>
+				turnTimer.set(
+					remaining == null ? null : { endsAt: Date.now() + remaining * 1000, totalSeconds: total }
+				)
+			)
+			.on('BLINDS_SET', (dealerId, smallBlindId, bigBlindId) =>
+				blinds.set({ dealerId, smallBlindId, bigBlindId })
+			)
+			.on('ROUND_WON', (winners) => this.roundWon(winners))
+			.on('SCHAETZUNG_ACCEPTED', (schaetzung) => ownSchaetzung.set(schaetzung))
+			.on('GAME_SETTINGS', (automatic, seconds) => {
+				automaticPhaseChanging.set(automatic);
+				turnSeconds.set(seconds);
+			})
 			.on('MEMBER_ISSUED_SCHAETZUNG', (id, schaetzung) =>
 				this.memberIssuedSchaetzung(id, schaetzung)
 			)
@@ -113,6 +150,10 @@ export class App {
 			})
 			.on('NEXT_BLINDS', (playerId, amount) => this.nextBlinds(playerId, amount))
 			.on('HISTORY_REPLAY', (replaying) => this.historyReplay(replaying))
+			.on('SESSION_REPLACED', () => {
+				forgetSessionToken();
+				this.endSession('Das Spiel ist jetzt in einem anderen Tab offen.');
+			})
 			.on('SESSION', (playerId, roomCode, role) => this.session(playerId, roomCode, role));
 
 		socket.io.on('reconnect', (attempt) =>
@@ -152,6 +193,7 @@ export class App {
 	}
 
 	private givePlayerControl(playerId: PlayerId, minimumBets: number): void {
+		turnTimer.set(null);
 		playerWhichHasControl.set(playerId);
 		minimumBet.set(minimumBets);
 	}
@@ -162,11 +204,7 @@ export class App {
 		if (!roomCode || !role) {
 			// Der Server kennt die Session nicht mehr, z.B. nach einem zu langen Abbruch
 			if (get(isLoggedIn)) {
-				this.resetGameState();
-				isLoggedIn.set(false);
-				rememberJoined(false);
-				sessionLost.set(true);
-				goto('/');
+				this.endSession('Die Verbindung war zu lange unterbrochen, bitte melde dich neu an.');
 			}
 			return;
 		}
@@ -181,11 +219,23 @@ export class App {
 		}
 	}
 
+	private endSession(reason: string): void {
+		this.resetGameState();
+		isLoggedIn.set(false);
+		rememberJoined(false);
+		sessionEndReason.set(reason);
+		goto('/');
+	}
+
 	/// Leert alle Spiel-Stores, bevor der Server den Stand neu schickt
 	private resetGameState(): void {
 		playerStore.reset();
 		chipStore.reset();
 		schaetzungStore.reset();
+		ownSchaetzung.set(null);
+		blinds.set(null);
+		turnTimer.set(null);
+		this.showWinners([]);
 		gamePot.set(0);
 		gameStateStore.set({ currentPhase: FragenPhase.PAUSE, currentFrage: null });
 		playerWhichHasControl.set(null);
@@ -213,12 +263,27 @@ export class App {
 	}
 
 	private nextBlinds(playerId: PlayerId | null, amount: number): void {
-		bigBlindAmount.set(amount);
-		// Das Auswahlfeld vergleicht Objekte, daher den Eintrag aus dem playerStore nehmen
-		bigBlindPlayer.set(get(playerStore).find((x) => x.id == playerId) ?? null);
+		nextBigBlindAmount.set(amount);
+		nextBigBlindPlayerId.set(playerId);
+	}
+
+	private roundWon(winners: RoundWinner[]): void {
+		this.showWinners(winners);
+		if (winners.length > 0) {
+			get(soundEffectsStore).play();
+		}
+	}
+
+	private showWinners(winners: RoundWinner[]): void {
+		clearTimeout(this.winnerTimeout);
+		roundWinners.set(winners);
+		if (winners.length > 0) {
+			this.winnerTimeout = setTimeout(() => roundWinners.set([]), WINNER_DURATION_MS);
+		}
 	}
 
 	private takePlayerControl(): void {
+		turnTimer.set(null);
 		playerWhichHasControl.set(null);
 	}
 
@@ -232,6 +297,7 @@ export class App {
 
 	private displayNextQuestion(frage: string, einheit?: string): void {
 		schaetzungStore.clearSchaetzungen();
+		this.showWinners([]);
 		gameStateStore.update((gameState) => {
 			gameState.currentPhase = FragenPhase.FRAGE;
 			gameState.currentFrage = {

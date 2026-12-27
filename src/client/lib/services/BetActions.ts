@@ -6,7 +6,7 @@ import { App } from './GameManager';
 import { MINIMUM_RAISE_STEP } from '@poker-lib/GameConstants';
 import type { PlayerId } from '@poker-lib/message/OpaqueTypes';
 
-/// Gemeinsame Setz-Logik für die Steuerung im Modal und auf der Spielerkarte
+/// Setz-Logik der Spieler-Leiste
 
 /// Der höchste Einsatz am Tisch. Wer weniger gesetzt hat, muss callen statt checken.
 export const highestBet = derived(chipStore, (chips) =>
@@ -18,6 +18,9 @@ export interface BetState {
 	hasControl: boolean;
 	canCheck: boolean;
 	canCall: boolean;
+	/// So viel kostet ein Call, bei zu wenig Chips den ganzen Rest
+	callAmount: number;
+	isCallAllIn: boolean;
 	/// Raisen geht nur mit mehr Chips als dem höchsten Einsatz, sonst bleibt nur Call
 	canRaise: boolean;
 }
@@ -33,6 +36,8 @@ export function betStateOf(playerId: PlayerId | null | undefined): Readable<BetS
 			hasControl,
 			canCheck: hasControl && bet >= highest,
 			canCall: hasControl && bet < highest,
+			callAmount: Math.max(0, Math.min(highest, own?.chips ?? 0) - bet),
+			isCallAllIn: (own?.chips ?? 0) <= highest,
 			canRaise: hasControl && (own?.chips ?? 0) > highest
 		};
 	});
@@ -49,6 +54,5 @@ export const BetActions = {
 	fold: () => App.getInstance().Socket.emit('FOLD'),
 	check: () => App.getInstance().Socket.emit('CHECK'),
 	call: () => App.getInstance().Socket.emit('CALL'),
-	raise: (raiseTo: number, chips: number) =>
-		App.getInstance().Socket.emit('RAISE', clampRaise(raiseTo, chips))
+	raise: (raiseTo: number) => App.getInstance().Socket.emit('RAISE', raiseTo)
 };

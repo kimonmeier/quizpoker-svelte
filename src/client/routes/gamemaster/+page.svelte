@@ -1,36 +1,26 @@
 <script lang="ts">
-	import GameMasterFragenTab from '@client/lib/components/gamemaster/GameMasterFragenTab.svelte';
-	import GameMasterGameTab from '@client/lib/components/gamemaster/GameMasterGameTab.svelte';
-	import GameMasterPlayerTab from '@client/lib/components/gamemaster/GameMasterPlayerTab.svelte';
-	import Tabs from '@client/lib/components/tabs/Tabs.svelte';
-	import type { TabInfo } from '@client/lib/components/tabs/Tabs.types';
-	import { GameMasterTabPages } from '@client/lib/models/GameMasterTabs';
+	import InviteBar from '@client/lib/components/gamemaster/InviteBar.svelte';
+	import NextStepPanel from '@client/lib/components/gamemaster/NextStepPanel.svelte';
+	import PlayerPanel from '@client/lib/components/gamemaster/PlayerPanel.svelte';
+	import QuestionPanel from '@client/lib/components/gamemaster/QuestionPanel.svelte';
+	import SettingsPanel from '@client/lib/components/gamemaster/SettingsPanel.svelte';
 	import VodNinjaWrapper from '@client/lib/components/cam/VodNinjaWrapper.svelte';
 	import { gameMasterStreamId } from '@client/lib/stores/CredentialStore';
-
-	let tabs: TabInfo<GameMasterTabPages>[] = [
-		{
-			label: 'Spieler',
-			value: GameMasterTabPages.Player,
-			component: GameMasterPlayerTab
-		},
-		{
-			label: 'Fragen',
-			value: GameMasterTabPages.Fragen,
-			component: GameMasterFragenTab
-		},
-		{
-			label: 'Spiel',
-			value: GameMasterTabPages.Game,
-			component: GameMasterGameTab
-		}
-	];
 </script>
 
-<div class="flex flex-row items-center gap-3 p-2">
-	<div class="w-64">
-		<VodNinjaWrapper streamId={$gameMasterStreamId} publish />
+<main class="mx-auto grid max-w-[110rem] items-start gap-4 p-4 lg:grid-cols-[3fr_2fr]">
+	<div class="flex min-w-0 flex-col gap-4">
+		<NextStepPanel />
+		<PlayerPanel />
 	</div>
-	<span class="text-sm text-gray-400">Deine Kamera</span>
-</div>
-<Tabs items={tabs} activeTabValue={GameMasterTabPages.Player}></Tabs>
+	<div class="flex min-w-0 flex-col gap-4">
+		<div class="flex items-center gap-4">
+			<div class="aspect-video w-48 shrink-0 overflow-hidden rounded-2xl" title="Deine Kamera">
+				<VodNinjaWrapper streamId={$gameMasterStreamId} publish />
+			</div>
+			<InviteBar />
+		</div>
+		<SettingsPanel />
+		<QuestionPanel />
+	</div>
+</main>

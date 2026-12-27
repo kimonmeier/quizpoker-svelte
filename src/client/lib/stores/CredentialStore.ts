@@ -5,8 +5,8 @@ export const isGamemaster = writable<boolean>(false);
 export const gameMasterStreamId = writable<string | undefined>(undefined);
 export const isLoggedIn = writable<boolean>(false);
 export const currentPlayerId = writable<PlayerId>();
-/// Gesetzt, wenn der Server die Session nach einem zu langen Verbindungsabbruch beendet hat
-export const sessionLost = writable<boolean>(false);
+/// Warum die Session geendet hat, zum Anzeigen auf der Login-Seite
+export const sessionEndReason = writable<string | null>(null);
 
 const SESSION_TOKEN_KEY = 'quizpoker-session-token';
 const JOINED_KEY = 'quizpoker-joined';
@@ -20,6 +20,11 @@ export function getSessionToken(): string {
 		sessionStorage.setItem(SESSION_TOKEN_KEY, token);
 	}
 	return token;
+}
+
+/// Ein duplizierter Tab hat denselben Token kopiert. Wer die Session abgibt, braucht einen neuen.
+export function forgetSessionToken(): void {
+	sessionStorage.removeItem(SESSION_TOKEN_KEY);
 }
 
 /// Merkt sich, ob dieser Tab einem Raum beigetreten ist, damit er sich nach einem

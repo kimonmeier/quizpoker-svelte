@@ -8,7 +8,7 @@
 		isGamemaster,
 		isLoggedIn,
 		rememberJoined,
-		sessionLost
+		sessionEndReason
 	} from '$lib/stores/CredentialStore';
 	import ErrorMessage from '$lib/components/alerts/ErrorMessage.svelte';
 	import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
@@ -123,9 +123,9 @@
 	}
 
 	onMount(() => {
-		if ($sessionLost) {
-			errors = 'Die Verbindung war zu lange unterbrochen, bitte melde dich neu an.';
-			$sessionLost = false;
+		if ($sessionEndReason) {
+			errors = $sessionEndReason;
+			$sessionEndReason = null;
 		}
 
 		if ($isLoggedIn) {
@@ -133,11 +133,14 @@
 			return;
 		}
 
-		const publicRoomCode = $page.url.searchParams.get('roomCode');
-		if ($page.url.searchParams.has('public') && publicRoomCode) {
-			joinAsViewer(publicRoomCode as GameCode);
+		const linkedRoomCode = $page.url.searchParams.get('roomCode');
+		if ($page.url.searchParams.has('public') && linkedRoomCode) {
+			joinAsViewer(linkedRoomCode as GameCode);
 		} else if ($page.url.searchParams.has('gamemaster')) {
 			$isGamemaster = true;
+		} else if (linkedRoomCode) {
+			// Über den Spieler-Link fehlt nur noch der Name
+			roomCode = linkedRoomCode;
 		}
 	});
 </script>
