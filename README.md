@@ -64,10 +64,12 @@ Der Spielserver liest den Port aus der Umgebungsvariable `PORT`, ohne Angabe 300
 ```bash
 npm run client::check   # Typen (svelte-check)
 npm run lint            # Prettier und ESLint
+npm test                # Tests des Spielservers (Vitest)
 npm run client::build   # Build des Frontends
 ```
 
-Dieselben Prüfungen laufen in der CI, bevor die Docker-Images gebaut werden.
+Die Tests in `src/server/tests` spielen ganze Runden an einem Tisch im Speicher durch, ohne
+Netzwerk und Browser. Dieselben Prüfungen laufen in der CI, bevor die Docker-Images gebaut werden.
 
 ## Deployment
 

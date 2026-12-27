@@ -11,6 +11,7 @@
 		"server::dev": "deno run --import-map=import_map.json --allow-net --allow-read --allow-env ./src/server/index.ts",
 		"server::debug": "deno run --inspect-wait --import-map=import_map.json --allow-net --allow-read --allow-env ./src/server/index.ts",
 		"server::build": "deno compile --import-map=import_map.json --allow-net --allow-read --allow-env ./src/server/index.ts",
+		"test": "vitest run",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write ."
 	},
@@ -36,7 +37,8 @@
 		"tslib": "^2.4.1",
 		"typescript": "^5.0.0",
 		"typescript-eslint": "^8.0.0-alpha.20",
-		"vite": "^5.0.3"
+		"vite": "^5.0.3",
+		"vitest": "^2.1.9"
 	},
 	"type": "module",
 	"dependencies": {
