@@ -1,4 +1,5 @@
 import type PlayerManager from './PlayerManager.ts';
+import type { Player } from '@server/entities/Player.ts';
 import type { QuizPokerEventBus } from '@server/eventbus/Events.ts';
 import type BetManager from './BetManager.ts';
 import type { BlindManager } from './BlindManager.ts';
@@ -43,7 +44,7 @@ export class ControlsManager {
 				return;
 			}
 
-			this.giveControlsToLastPlayerToBet(room);
+			this.startBettingRound(room);
 		});
 	}
 
@@ -76,38 +77,53 @@ export class ControlsManager {
 	public changePhase(roomCode: GameCode, phase: FragenPhase): void {
 		this.takePlayerControls(roomCode);
 
-		if (phase == FragenPhase.PAUSE) {
-			return;
+		// In den übrigen Phasen startet PHASE-TRIGGERED die Setzrunde
+		if (phase == FragenPhase.FRAGE) {
+			this.startBettingRound(roomCode);
 		}
-
-		if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
-			return;
-		}
-
-		this.giveControlsToLastPlayerToBet(roomCode);
 	}
 
-	/// Die Setzrunde beginnt bei dem Spieler, an dem auch ihr Ende gemessen wird
-	private giveControlsToLastPlayerToBet(room: GameCode): void {
+	/// Die Setzrunde beginnt bei dem Spieler, an dem auch ihr Ende gemessen wird. Ist er
+	/// all-in oder nicht mehr im Spiel, übernimmt der nächste, der noch setzen kann.
+	private startBettingRound(room: GameCode): void {
+		this.takePlayerControls(room);
+
 		const lastPlayerToBet = this.lastPlayerToBet.get(room);
-		if (!lastPlayerToBet) {
+		if (!lastPlayerToBet || !this.isBettingPossible(room)) {
 			return;
 		}
 
-		this.givePlayerControls(room, lastPlayerToBet);
+		const startPlayerId = this.canAct(this.playerManager.getPlayerByUuid(lastPlayerToBet))
+			? lastPlayerToBet
+			: this.findNextPlayerId(room, lastPlayerToBet);
+		if (!startPlayerId) {
+			return;
+		}
+
+		this.lastPlayerToBet.set(room, startPlayerId);
+		this.givePlayerControls(room, startPlayerId);
+	}
+
+	/// Kann nur noch ein Spieler setzen, weil die anderen gefoldet haben oder all-in sind,
+	/// gibt es für ihn höchstens noch einen offenen Einsatz zu callen
+	private isBettingPossible(room: GameCode): boolean {
+		const playing = this.playerManager.getPlayingPlayers(room);
+		if (playing.length < 2) {
+			return false;
+		}
+
+		const ableToAct = playing.filter((x) => this.canAct(x));
+		return (
+			ableToAct.length > 1 ||
+			ableToAct.some(
+				(x) => this.betManager.getBetValues(x.playerId) < this.betManager.getHighestBet(room)
+			)
+		);
 	}
 
 	public raise(roomCode: GameCode, playerId: PlayerId): void {
 		this.lastPlayerToBet.set(roomCode, playerId);
 		this.moveControlsForward(roomCode);
-	}
-
-	public fold(roomCode: GameCode): void {
-		if (this.playerManager.getPlayingPlayers(roomCode).length == 1) {
-			this.takePlayerControls(roomCode);
-		} else {
-			this.moveControlsForward(roomCode);
-		}
 	}
 
 	private givePlayerControls(room: GameCode, playerId: PlayerId): void {
@@ -134,33 +150,22 @@ export class ControlsManager {
 	}
 
 	public moveControlsForward(room: GameCode): void {
-		let moveControlsForward = true;
 		const lastPlayerBetId = this.lastPlayerToBet.get(room);
 		const currentPlayerId = this.currentPlayerInControl.get(room);
-		if (
-			lastPlayerBetId &&
-			currentPlayerId &&
-			lastPlayerBetId == this.findNextPlayerId(room, currentPlayerId)
-		) {
-			moveControlsForward = false;
-		}
-
-		const lastPlayerId = this.currentPlayerInControl.get(room);
 		this.takePlayerControls(room);
 
-		if (!moveControlsForward) {
-			this.eventBus.emit('TRIGGER-NEXT-PHASE', { room });
+		if (this.playerManager.getPlayingPlayers(room).length <= 1) {
 			return;
 		}
 
-		if (this.playerManager.getPlayingPlayers(room).length == 1) {
-			return;
-		}
+		const startId = currentPlayerId ?? this.bigBlindId.get(room);
+		const nextPlayerId = startId
+			? this.findNextPlayerId(room, startId, lastPlayerBetId)
+			: undefined;
 
-		const startId = lastPlayerId ?? this.bigBlindId.get(room);
-		const nextPlayerId = startId ? this.findNextPlayerId(room, startId) : undefined;
-
+		// Der Zug ist wieder bei dem Spieler angekommen, an dem das Rundenende gemessen wird
 		if (!nextPlayerId) {
+			this.eventBus.emit('TRIGGER-NEXT-PHASE', { room });
 			return;
 		}
 
@@ -168,7 +173,7 @@ export class ControlsManager {
 		// nächste Spieler diese Rolle. Sonst kommt die Runde nie mehr bei ihm an und endet nie.
 		if (
 			lastPlayerBetId &&
-			lastPlayerBetId == lastPlayerId &&
+			lastPlayerBetId == currentPlayerId &&
 			this.playerManager.getPlayerByUuid(lastPlayerBetId)?.status != MemberStatus.ON
 		) {
 			this.lastPlayerToBet.set(room, nextPlayerId);
@@ -177,7 +182,21 @@ export class ControlsManager {
 		this.givePlayerControls(room, nextPlayerId);
 	}
 
-	private findNextPlayerId(room: GameCode, startId: PlayerId): PlayerId | undefined {
+	/// Vor dem Entfernen eines Spielers aufrufen, solange sein Platz am Tisch noch bekannt ist.
+	/// War er am Zug, muss er vorher gefoldet haben.
+	public playerLeaves(room: GameCode, playerId: PlayerId): void {
+		if (this.lastPlayerToBet.get(room) == playerId) {
+			this.lastPlayerToBet.set(room, this.findNextPlayerId(room, playerId, playerId) ?? null);
+		}
+	}
+
+	/// Der nächste Spieler in Sitzordnung, der setzen kann. Mit untilId endet die Suche an
+	/// dessen Platz, auch wenn er selbst nicht mehr setzen kann, z.B. nach einem All-in.
+	private findNextPlayerId(
+		room: GameCode,
+		startId: PlayerId,
+		untilId?: PlayerId | null
+	): PlayerId | undefined {
 		// Über die Sitzordnung aller Spieler laufen, auch der gefoldeten. Nur so findet man
 		// nach einem Fold den richtigen Nachbarn: der gefoldete Spieler fehlt unter den
 		// aktiven Spielern, und die Suche würde sonst bei Platz 0 neu anfangen.
@@ -187,22 +206,23 @@ export class ControlsManager {
 		for (let i = 1; i <= seats.length; i++) {
 			const player = seats[(startIndex + i) % seats.length];
 
-			if (player.status != MemberStatus.ON) {
-				continue;
+			if (untilId && player.playerId == untilId) {
+				return undefined;
 			}
 
-			// All-in Spieler sind nicht mehr am Zug
-			const isAllIn =
-				this.betManager.getBetValues(player.playerId) ===
-				this.playerManager.getChips(player.playerId);
-			if (isAllIn) {
-				continue;
+			if (this.canAct(player)) {
+				return player.playerId;
 			}
-
-			return player.playerId;
 		}
 
-		console.log('Something went wrong, no player found');
 		return undefined;
+	}
+
+	/// Gefoldete, pleite und All-in-Spieler sind nicht mehr am Zug
+	private canAct(player: Player | undefined): boolean {
+		return (
+			player?.status == MemberStatus.ON &&
+			this.betManager.getBetValues(player.playerId) < this.playerManager.getChips(player.playerId)
+		);
 	}
 }

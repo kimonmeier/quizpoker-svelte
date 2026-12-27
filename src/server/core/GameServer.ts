@@ -101,8 +101,16 @@ export class GameServer {
 
 				// Der Spieler bleibt bis zum Ablauf der Wartezeit im Spiel und kann zurückkehren
 				const remove = () => {
-					// Die Einsätze zuerst entfernen, solange der Raum des Spielers noch bekannt ist
-					inRoom((room) => bet.clearBetFromPlayer(room, id));
+					// Zuerst die Setzrunde ohne ihn fortsetzen und die Einsätze entfernen, solange
+					// der Raum und der Platz des Spielers noch bekannt sind
+					inRoom((room) => {
+						if (controls.getPlayerInControl(room) == id) {
+							player.fold(id);
+							controls.moveControlsForward(room);
+						}
+						controls.playerLeaves(room, id);
+						bet.clearBetFromPlayer(room, id);
+					});
 					player.disconnect(id);
 				};
 				this.sessions.close(id, remove, !player.isInAnyRoom(id));
@@ -144,7 +152,7 @@ export class GameServer {
 				inRoom((room) => {
 					bet.fold(id);
 					player.fold(id);
-					controls.fold(room);
+					controls.moveControlsForward(room);
 				})
 			)
 			.on('REPORT_VISIBILITY_CHANGED', (visible) => player.reportVisibility(id, visible))
