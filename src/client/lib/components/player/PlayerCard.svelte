@@ -31,7 +31,7 @@
 <div class="slot flex h-full w-full items-center justify-center px-3 pb-2 pt-7">
 	<div
 		data-player-id={player.id}
-		class="card relative flex h-full flex-col rounded-2xl border-[6px] shadow-lg shadow-black
+		class="card relative rounded-2xl border-[6px] shadow-lg shadow-black
 			{win ? 'winner border-yellow-400' : hasControl ? 'turn border-amber-400' : 'border-[#1e699c]'}"
 	>
 		{#if toast}
@@ -40,8 +40,10 @@
 			{/key}
 		{/if}
 
-		<div class="relative flex h-9 shrink-0 items-center gap-1.5 rounded-t-lg bg-[#1e699c] px-2">
-			<span class="min-w-0 flex-1 truncate text-xl" title={player.name}>
+		<div
+			class="head relative flex h-9 shrink-0 items-center gap-1.5 rounded-t-lg bg-[#1e699c] px-2"
+		>
+			<span class="name min-w-0 flex-1 truncate" title={player.name}>
 				{player.name}{isOwn ? ' (du)' : ''}
 			</span>
 			{#each markers as marker}
@@ -61,7 +63,9 @@
 		</div>
 
 		<div
-			class="relative min-h-0 flex-1 overflow-hidden {isOut && !win ? 'opacity-40 grayscale' : ''}"
+			class="cam-slot relative min-h-0 overflow-hidden {isOut && !win
+				? 'opacity-40 grayscale'
+				: ''}"
 		>
 			<VodNinjaWrapper streamId={player.streamId} publish={isOwn} />
 			{#if win}
@@ -80,15 +84,59 @@
 
 <style>
 	.slot {
-		container-type: size;
+		container: slot / size;
 	}
 
 	/* Die Karte umschliesst die 16:9-Kamera genau. Nur bei wenig Höhe bleibt sie breiter, damit
 	   Name und Chips Platz haben. Rand, Kopf und Fuss sind zusammen 6.25rem hoch, der Rand ist
 	   links und rechts zusammen 0.75rem breit. */
 	.card {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
 		max-height: calc((100cqw - 0.75rem) * 9 / 16 + 6.25rem);
 		width: clamp(min(14rem, 100cqw), calc((100cqh - 6.25rem) * 16 / 9 + 0.75rem), 100cqw);
+	}
+
+	.name {
+		font-size: 1.25rem;
+	}
+
+	.cam-slot {
+		flex: 1;
+	}
+
+	/* Bei wenig Höhe steht die Kamera links neben Name und Chips. Übereinander bliebe für sie
+	   fast nichts übrig, z.B. mit 8 Spielern auf einem Laptop. */
+	@container slot (max-height: 12rem) {
+		.card {
+			--info: 8.5rem;
+			--cam-height: min(100cqh - 0.75rem, (100cqw - 0.75rem - var(--info)) * 9 / 16);
+			--cam-width: calc(var(--cam-height) * 16 / 9);
+
+			display: grid;
+			grid-template-columns: var(--cam-width) minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
+			width: min(100cqw, var(--cam-width) + 11.75rem);
+			height: max(min(100cqh, 7.75rem), var(--cam-height) + 0.75rem);
+			max-height: none;
+		}
+
+		.head {
+			grid-column: 2;
+			height: 1.9rem;
+			border-top-left-radius: 0;
+		}
+
+		.name {
+			font-size: 1.05rem;
+		}
+
+		.cam-slot {
+			grid-column: 1;
+			grid-row: 1 / span 2;
+			border-radius: 0.5rem 0 0 0.5rem;
+		}
 	}
 
 	.turn {

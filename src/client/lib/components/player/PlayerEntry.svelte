@@ -16,7 +16,7 @@
 	$: schaetzung = $schaetzungStore.find((x) => x.playerId == player.id);
 </script>
 
-<div class="flex h-[3.25rem] shrink-0 gap-1.5 rounded-b-lg bg-[#1e699c] p-1 [&>*]:flex-1">
+<div class="entry flex shrink-0 rounded-b-lg bg-[#1e699c] p-1 [&>*]:flex-1">
 	{#if isPleite}
 		<PlayerEntryField label="Chips" class="bg-red-600">Pleite</PlayerEntryField>
 	{:else}
@@ -32,3 +32,27 @@
 		</PlayerEntryField>
 	{/if}
 </div>
+
+<style>
+	.entry {
+		height: 3.25rem;
+		gap: 0.375rem;
+	}
+
+	@container slot (max-height: 12rem) {
+		/* Ohne das wären die drei Zeilen zusammen höher als die Karte */
+		.entry > :global(*) {
+			min-height: 0;
+		}
+
+		.entry {
+			grid-column: 2;
+			height: auto;
+			min-height: 0;
+			flex-direction: column;
+			gap: 0.2rem;
+			padding-top: 0;
+			border-bottom-left-radius: 0;
+		}
+	}
+</style>
