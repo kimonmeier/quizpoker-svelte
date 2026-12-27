@@ -17,6 +17,7 @@ export class RoundManager {
 
 	private frage: Map<GameCode, Frage> = new Map();
 	private currentPhase: Map<GameCode, FragenPhase> = new Map();
+	/// Nur Räume mit einer eigenen Einstellung, ohne Eintrag ist der Wechsel an
 	private changeAutomaticPhase: Map<GameCode, boolean> = new Map();
 
 	public constructor(historyManager: HistoryManager, eventBus: QuizPokerEventBus) {
@@ -34,6 +35,10 @@ export class RoundManager {
 
 	public setAutomaticPhaseChanging(roomCode: GameCode, activated: boolean): void {
 		this.changeAutomaticPhase.set(roomCode, activated);
+	}
+
+	public isAutomaticPhaseChanging(roomCode: GameCode): boolean {
+		return this.changeAutomaticPhase.get(roomCode) ?? true;
 	}
 
 	public playNewQuestion(roomCode: GameCode, frage: Frage): void {
@@ -63,7 +68,7 @@ export class RoundManager {
 	}
 
 	private triggerNextPhase(roomCode: GameCode): void {
-		if (!this.changeAutomaticPhase.get(roomCode)) {
+		if (!this.isAutomaticPhaseChanging(roomCode)) {
 			return;
 		}
 

@@ -76,7 +76,7 @@
 			id="automaticPhaseChangeInput"
 			type="checkbox"
 			bind:checked={$gameMasterAutoChangePhase}
-			on:blur={toggleAutomaticPhaseChanging}
+			on:change={toggleAutomaticPhaseChanging}
 		/>
 	</GroupBox>
 	<GroupBox title="Big Blind">
