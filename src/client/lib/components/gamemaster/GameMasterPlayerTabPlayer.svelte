@@ -7,9 +7,6 @@
 
 	export let playerId: PlayerId;
 
-	let currentChips = 0;
-	let currentBet = 0;
-
 	function betChanged(): void {
 		App.getInstance().Socket.emit('UPDATE_PLAYER_EINSATZ', $gameCode!, playerId, currentBet);
 	}
@@ -34,12 +31,11 @@
 	$: playerHasControl = $playerWhichHasControl == playerId;
 	$: schaetzung = $schaetzungStore.find((x) => x.playerId == playerId);
 
-	chipStore.subscribe((x) => {
-		const chip = x.find((x) => x.playerId == playerId)!;
-
-		currentChips = chip.chips;
-		currentBet = chip.bet ?? 0;
-	});
+	// $chipStore statt subscribe: Die Subscription wurde nie beendet und warf einen Fehler,
+	// sobald der Spieler das Spiel verlassen hatte. Danach aktualisierte sich die Liste nicht mehr.
+	$: chips = $chipStore.find((x) => x.playerId == playerId);
+	$: currentChips = chips?.chips ?? 0;
+	$: currentBet = chips?.bet ?? 0;
 </script>
 
 <div class="flex flex-row h-10 gap-5 items-center">
