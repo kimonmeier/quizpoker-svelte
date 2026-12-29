@@ -18,11 +18,13 @@ export class CheatingDetector {
 	}
 
 	private report(visible: boolean): void {
-		if (this.inView === visible) {
+		// Ohne Anmeldung gibt es keine Verbindung, die Seite leitet dann zum Login weiter
+		const socket = App.getInstance().Socket;
+		if (!socket || this.inView === visible) {
 			return;
 		}
 
 		this.inView = visible;
-		App.getInstance().Socket.emit('REPORT_VISIBILITY_CHANGED', visible);
+		socket.emit('REPORT_VISIBILITY_CHANGED', visible);
 	}
 }

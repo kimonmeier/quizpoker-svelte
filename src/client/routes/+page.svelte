@@ -122,12 +122,13 @@
 		}
 	}
 
-	onMount(() => {
-		if ($sessionEndReason) {
-			errors = $sessionEndReason;
-			$sessionEndReason = null;
-		}
+	// Kommt evtl. erst an, wenn die Login-Seite schon offen ist
+	$: if ($sessionEndReason) {
+		errors = $sessionEndReason;
+		$sessionEndReason = null;
+	}
 
+	onMount(() => {
 		if ($isLoggedIn) {
 			goto($isGamemaster ? 'gamemaster' : 'play');
 			return;

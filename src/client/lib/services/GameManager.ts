@@ -5,6 +5,7 @@ import {
 	gameMasterStreamId,
 	forgetSessionToken,
 	getSessionToken,
+	hasJoined,
 	isGamemaster,
 	isLoggedIn,
 	rememberJoined,
@@ -50,6 +51,11 @@ import {
 const WINNER_DURATION_MS = 9_000;
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+/// Der Login, der zur aktuellen Seite gehört
+export function getLoginPath(): string {
+	return window.location.pathname.startsWith('/gamemaster') ? '/?gamemaster' : '/';
+}
 
 export class App {
 	private static instance: App;
@@ -202,8 +208,9 @@ export class App {
 		currentPlayerId.set(playerId);
 
 		if (!roomCode || !role) {
-			// Der Server kennt die Session nicht mehr, z.B. nach einem zu langen Abbruch
-			if (get(isLoggedIn)) {
+			// Der Server kennt die Session nicht mehr, z.B. nach einem zu langen Abbruch oder einem
+			// Neustart. hasJoined deckt den Fall ab, dass die Seite dazwischen neu geladen wurde.
+			if (get(isLoggedIn) || hasJoined()) {
 				this.endSession('Die Verbindung war zu lange unterbrochen, bitte melde dich neu an.');
 			}
 			return;
@@ -224,7 +231,7 @@ export class App {
 		isLoggedIn.set(false);
 		rememberJoined(false);
 		sessionEndReason.set(reason);
-		goto('/');
+		goto(getLoginPath());
 	}
 
 	/// Leert alle Spiel-Stores, bevor der Server den Stand neu schickt

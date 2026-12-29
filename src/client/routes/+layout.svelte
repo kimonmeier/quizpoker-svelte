@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { App } from '@client/lib/services/GameManager';
+	import { App, getLoginPath } from '@client/lib/services/GameManager';
 	import { hasJoined } from '@client/lib/stores/CredentialStore';
 	import { browser } from '$app/environment';
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import '../app.css';
 	import {
 		backgroundMusicIntenseVolume,
@@ -33,6 +35,14 @@
 	if (browser && hasJoined()) {
 		App.getInstance().startApp();
 	}
+
+	// Läuft nur beim Laden der Seite. Wer z.B. /gamemaster direkt öffnet, ist nicht angemeldet
+	// und sah vorher eine leere Ansicht ohne Verbindung.
+	onMount(() => {
+		if (!hasJoined() && window.location.pathname != '/') {
+			goto(getLoginPath(), { replaceState: true });
+		}
+	});
 </script>
 
 <slot></slot>
