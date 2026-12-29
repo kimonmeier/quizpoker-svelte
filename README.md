@@ -53,7 +53,8 @@ weiter. Der `PermissionGuard` prüft vorher, ob die Verbindung das Event schicke
 ein Spieler am Zug ist oder ob nur der Gamemaster die Aktion ausführen darf.
 
 Die Kameras laufen über [VDO.Ninja](https://vdo.ninja). Der Server vergibt für jeden Spieler
-eine zufällige Stream-ID.
+eine zufällige Stream-ID. Die Kamera wählt man vor dem Login, spiegeln lässt sie sich in den
+Einstellungen.
 
 ## Entwicklung
 

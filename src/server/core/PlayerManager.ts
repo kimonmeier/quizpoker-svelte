@@ -20,6 +20,8 @@ export default class PlayerManager {
 	/// Spieler-ID des Gamemasters pro Raum. Die ID bleibt über die Session auch nach einem
 	/// Neuladen erhalten.
 	private gameMasters: Map<GameCode, PlayerId> = new Map();
+	/// Spieler und Gamemaster, deren Kamera gespiegelt gezeigt wird
+	private mirroredCameras: Set<PlayerId> = new Set();
 
 	public constructor(
 		historyManager: HistoryManager,
@@ -133,6 +135,7 @@ export default class PlayerManager {
 		});
 
 		this.chips.delete(playerId);
+		this.mirroredCameras.delete(playerId);
 
 		this.players.delete(playerId);
 
@@ -181,6 +184,32 @@ export default class PlayerManager {
 		}
 
 		this.server.to('game-master-' + roomCode).emit('REPORT_VISIBILITY_CHANGED', playerId, visible);
+	}
+
+	/// Verteilt, ob die Kamera eines Spielers oder des Gamemasters gespiegelt gezeigt wird.
+	/// Zuschauer haben keine Kamera.
+	public setCameraMirrored(id: PlayerId, mirrored: boolean): void {
+		const roomCode = this.getRoomCodeByPlayerId(id);
+		if (!roomCode || this.getRole(id, roomCode) == 'viewer') {
+			return;
+		}
+
+		// Die Clients melden den Wert nach jedem Laden, er muss nur bei Änderungen verteilt werden
+		if (this.mirroredCameras.has(id) == mirrored) {
+			return;
+		}
+
+		if (mirrored) {
+			this.mirroredCameras.add(id);
+		} else {
+			this.mirroredCameras.delete(id);
+		}
+		this.historyManager.SendAndSaveToHistory(
+			roomCode,
+			'CAMERA_MIRRORED',
+			this.isGameMaster(id, roomCode) ? null : id,
+			mirrored
+		);
 	}
 
 	/// Ein Raum existiert, sobald ein Gamemaster ihn eröffnet hat

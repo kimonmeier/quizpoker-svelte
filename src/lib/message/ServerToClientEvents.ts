@@ -54,6 +54,9 @@ export interface ServerToClientEvents {
 
 	REPORT_VISIBILITY_CHANGED: (playerId: PlayerId, visible: boolean) => void;
 
+	/// playerId ist null für die Kamera des Gamemasters
+	CAMERA_MIRRORED: (playerId: PlayerId | null, mirrored: boolean) => void;
+
 	SET_STREAMER_NAME: (name: string) => void;
 
 	/// Nach jedem Verbindungsaufbau: wer die Verbindung ist. Bei einer fortgesetzten Session

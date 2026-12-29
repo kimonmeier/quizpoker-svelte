@@ -7,4 +7,5 @@ export interface PlayerModel {
 	streamId: string;
 	playerStatus: MemberStatus;
 	isOnPage: boolean;
+	cameraMirrored: boolean;
 }

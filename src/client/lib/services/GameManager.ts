@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { minimumBet, playerStore, playerWhichHasControl } from '../stores/PlayerStore';
 import {
 	currentPlayerId,
+	gameMasterMirrored,
 	gameMasterStreamId,
 	forgetSessionToken,
 	getSessionToken,
@@ -23,6 +24,7 @@ import {
 } from '../stores/GameStore';
 import { ownSchaetzung, schaetzungStore } from '../stores/SchaetzungenStore';
 import { MemberStatus } from '@poker-lib/enums/MemberStatus';
+import { cameraMirrored } from '../stores/SettingStore';
 import { toastStore } from '../stores/ToastStore';
 import {
 	backgroundMusicStore,
@@ -100,6 +102,7 @@ export class App {
 			reconnectionDelayMax: 2000
 		});
 		this.registerHandlers(this.client);
+		this.shareCameraMirrored(this.client);
 
 		this.client.connect();
 	}
@@ -163,6 +166,13 @@ export class App {
 			.on('REPORT_VISIBILITY_CHANGED', (playerId, visible) =>
 				playerStore.playerChangePage(playerId, visible)
 			)
+			.on('CAMERA_MIRRORED', (playerId, mirrored) => {
+				if (playerId == null) {
+					gameMasterMirrored.set(mirrored);
+				} else {
+					playerStore.setCameraMirrored(playerId, mirrored);
+				}
+			})
 			.on('SET_STREAMER_NAME', (name) => {
 				streamerName.set(name);
 			})
@@ -180,13 +190,26 @@ export class App {
 		socket.io.on('error', (err) => console.log('Error occured', err));
 	}
 
+	/// Schickt die Einstellung nach dem Beitreten und bei jeder Änderung. Der Server verteilt
+	/// sie an alle und ignoriert sie bei Zuschauern.
+	private shareCameraMirrored(socket: AppSocket): void {
+		const share = () => {
+			if (get(isLoggedIn)) {
+				socket.emit('SET_CAMERA_MIRRORED', get(cameraMirrored));
+			}
+		};
+		isLoggedIn.subscribe(share);
+		cameraMirrored.subscribe(share);
+	}
+
 	private playerJoined(playerId: PlayerId, name: string, streamId: string): void {
 		playerStore.addPlayer({
 			id: playerId,
 			name: name,
 			streamId: streamId,
 			playerStatus: MemberStatus.ON,
-			isOnPage: true
+			isOnPage: true,
+			cameraMirrored: false
 		});
 	}
 
@@ -253,6 +276,7 @@ export class App {
 		schaetzungStore.reset();
 		ownSchaetzung.set(null);
 		blinds.set(null);
+		gameMasterMirrored.set(false);
 		turnTimer.set(null);
 		this.showWinners([]);
 		gamePot.set(0);

@@ -8,6 +8,7 @@
 		turnSeconds
 	} from '@client/lib/stores/GameMasterStore';
 	import { playerStore } from '@client/lib/stores/PlayerStore';
+	import MirrorToggle from '../cam/MirrorToggle.svelte';
 	import Panel from './Panel.svelte';
 
 	function changeTurnSeconds() {
@@ -73,5 +74,7 @@
 			bind:checked={$automaticPhaseChanging}
 			on:change={() => GameMasterActions.setAutomaticPhaseChanging($automaticPhaseChanging)}
 		/>
+
+		<MirrorToggle class="justify-self-end" />
 	</div>
 </Panel>

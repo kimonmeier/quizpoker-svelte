@@ -53,6 +53,9 @@ export interface ClientToServerEvents {
 	/// Zeit pro Zug in Sekunden, 0 für kein Zeitlimit
 	SET_TURN_SECONDS: (roomCode: GameCode, seconds: number) => void;
 
+	/// Ob alle die eigene Kamera gespiegelt sehen
+	SET_CAMERA_MIRRORED: (mirrored: boolean) => void;
+
 	REPORT_VISIBILITY_CHANGED: (visible: boolean) => void;
 
 	GAME_MASTER_REVEAL_SCHAETZUNGEN_TO_CROWD: (roomCode: GameCode) => void;

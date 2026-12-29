@@ -206,6 +206,7 @@ export class GameServer {
 			)
 			.on('FOLD', () => inRoom((room) => this.fold(room, id)))
 			.on('REPORT_VISIBILITY_CHANGED', (visible) => player.reportVisibility(id, visible))
+			.on('SET_CAMERA_MIRRORED', (mirrored) => player.setCameraMirrored(id, mirrored))
 
 			// Aktionen des Gamemasters
 			.on(

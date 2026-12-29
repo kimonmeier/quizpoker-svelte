@@ -51,6 +51,8 @@ export class PermissionGuard {
 			// würden sonst als unbekannte Spieler beim Gamemaster auftauchen.
 			REPORT_VISIBILITY_CHANGED: (uuid, [visible]) =>
 				this.player(uuid) ?? (typeof visible === 'boolean' ? null : 'Ungültiger Wert'),
+			SET_CAMERA_MIRRORED: (_, [mirrored]) =>
+				typeof mirrored === 'boolean' ? null : 'Ungültiger Wert',
 			RAISE: (uuid, [valueRaisedTo]) => this.onTurn(uuid) ?? this.raise(uuid, valueRaisedTo),
 			CALL: (uuid) => this.onTurn(uuid),
 			CHECK: (uuid) => this.onTurn(uuid),

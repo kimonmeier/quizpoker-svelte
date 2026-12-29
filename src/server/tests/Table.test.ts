@@ -103,6 +103,33 @@ describe('Blinds und Gewinner', () => {
 	});
 });
 
+describe('Gespiegelte Kamera', () => {
+	it('wird an alle verteilt, auch an später Dazugekommene', () => {
+		const table = new TestTable(['a', 'b']);
+		table.player('a').send('SET_CAMERA_MIRRORED', true);
+		table.gameMaster.send('SET_CAMERA_MIRRORED', true);
+
+		expect(table.player('b').eventsOf('CAMERA_MIRRORED')).toEqual([
+			['a', true],
+			[null, true]
+		]);
+		expect(table.join('c').eventsOf('CAMERA_MIRRORED')).toEqual([
+			['a', true],
+			[null, true]
+		]);
+	});
+
+	it('wird nur bei Änderungen verteilt und nicht von Zuschauern', () => {
+		const table = new TestTable(['a', 'b']);
+		const viewer = table.connect('v', 'v'.repeat(32));
+		viewer.send('PUBLIC_CONNECTING', table.room, () => {});
+		viewer.send('SET_CAMERA_MIRRORED', true);
+		table.player('a').send('SET_CAMERA_MIRRORED', false);
+		table.player('a').send('SET_CAMERA_MIRRORED', 'ja' as unknown as boolean);
+		expect(table.player('b').eventsOf('CAMERA_MIRRORED')).toEqual([]);
+	});
+});
+
 describe('Neuladen', () => {
 	it('übernimmt die Session, auch wenn der Server den Abbruch noch nicht bemerkt hat', () => {
 		vi.useFakeTimers();

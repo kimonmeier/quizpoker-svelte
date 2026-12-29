@@ -10,6 +10,7 @@
 		rememberJoined,
 		sessionEndReason
 	} from '$lib/stores/CredentialStore';
+	import CameraPicker from '$lib/components/cam/CameraPicker.svelte';
 	import ErrorMessage from '$lib/components/alerts/ErrorMessage.svelte';
 	import type { GameCode, PlayerId } from '@poker-lib/message/OpaqueTypes';
 	import { gameCode } from '@client/lib/stores/GameStore';
@@ -24,6 +25,8 @@
 	let username = '';
 	let roomCode = '';
 	let isLoading = false;
+	/// Der Zuschauer-Link tritt direkt bei und braucht keine Kamera
+	let isViewer = false;
 
 	async function login() {
 		if (isLoading) {
@@ -137,6 +140,7 @@
 
 		const linkedRoomCode = $page.url.searchParams.get('roomCode');
 		if ($page.url.searchParams.has('public') && linkedRoomCode) {
+			isViewer = true;
 			joinAsViewer(linkedRoomCode as GameCode);
 		} else if ($page.url.searchParams.has('gamemaster')) {
 			$isGamemaster = true;
@@ -148,7 +152,7 @@
 </script>
 
 <div class="flex flex-col items-center justify-center m-auto h-full w-full">
-	<div class="border rounded-xl w-1/3 p-10">
+	<div class="w-full max-w-lg rounded-xl border p-10">
 		<h1>Gameshow Login!</h1>
 		<form class="mt-5" on:submit|preventDefault={login}>
 			<div class="flex flex-col px-2 py-1">
@@ -174,6 +178,9 @@
 						type="text"
 					/>
 				</div>
+			{/if}
+			{#if !isViewer}
+				<CameraPicker />
 			{/if}
 			<div class="flex flex-col px-2 py-1">
 				<button

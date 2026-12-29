@@ -67,7 +67,11 @@
 				? 'opacity-40 grayscale'
 				: ''}"
 		>
-			<VodNinjaWrapper streamId={player.streamId} publish={isOwn} />
+			<VodNinjaWrapper
+				streamId={player.streamId}
+				publish={isOwn}
+				mirrored={player.cameraMirrored}
+			/>
 			{#if win}
 				<div
 					transition:fade

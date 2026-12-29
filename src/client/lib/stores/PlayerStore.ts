@@ -11,6 +11,7 @@ interface PlayerStore extends Readable<PlayerModel[]> {
 	removePlayer: (playerId: PlayerId) => void;
 	updatePlayer: (playerId: PlayerId, status: MemberStatus) => void;
 	playerChangePage: (playerId: PlayerId, isOnPage: boolean) => void;
+	setCameraMirrored: (playerId: PlayerId, mirrored: boolean) => void;
 	reset: () => void;
 }
 
@@ -53,6 +54,14 @@ function createPlayerStore(): PlayerStore {
 				const player = x.find((z) => z.id == playerId);
 				if (player) {
 					player.isOnPage = isOnPage;
+				}
+				return x;
+			}),
+		setCameraMirrored: (playerId: PlayerId, mirrored: boolean) =>
+			update((x) => {
+				const player = x.find((z) => z.id == playerId);
+				if (player) {
+					player.cameraMirrored = mirrored;
 				}
 				return x;
 			}),

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
-	import { gameMasterStreamId } from '@client/lib/stores/CredentialStore';
+	import { gameMasterMirrored, gameMasterStreamId } from '@client/lib/stores/CredentialStore';
 	import VodNinjaWrapper from '../cam/VodNinjaWrapper.svelte';
 	import { gamePot, gameStateStore, roundWinners } from '@client/lib/stores/GameStore';
 	import { playerStore } from '@client/lib/stores/PlayerStore';
@@ -20,7 +20,7 @@
 	<div class="flex h-full w-full flex-col gap-3 overflow-hidden p-3">
 		<div class="header flex shrink-0 gap-3" class:largeCam>
 			<div class="cam-box aspect-video shrink-0 overflow-hidden rounded-2xl shadow-lg shadow-black">
-				<VodNinjaWrapper streamId={$gameMasterStreamId} />
+				<VodNinjaWrapper streamId={$gameMasterStreamId} mirrored={$gameMasterMirrored} />
 			</div>
 			<div
 				id="pot"

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import MirrorToggle from '../cam/MirrorToggle.svelte';
 	import Modal from '../modal/Modal.svelte';
+	import { currentPlayerId } from '@client/lib/stores/CredentialStore';
+	import { playerStore } from '@client/lib/stores/PlayerStore';
 	import {
 		backgroundMusicIntenseVolume as intense,
 		backgroundMusicVolume as music,
@@ -8,6 +11,9 @@
 	import { videoActivated } from '@client/lib/stores/SettingStore';
 
 	export let showModal: boolean;
+
+	// Zuschauer haben keine Kamera
+	$: isPlayer = $playerStore.some((x) => x.id == $currentPlayerId);
 </script>
 
 <Modal bind:showModal>
@@ -24,5 +30,9 @@
 
 		<label for="videoActivated">Video-Hintergrund</label>
 		<input id="videoActivated" type="checkbox" class="h-5 w-5" bind:checked={$videoActivated} />
+
+		{#if isPlayer}
+			<MirrorToggle />
+		{/if}
 	</div>
 </Modal>

@@ -15,6 +15,9 @@ const PUSH_PARAMS = [
 	'webcam',
 	'autostart',
 	'cleanoutput',
+	// Die Vorschau zeigt dasselbe Bild, das auch die anderen sehen. Gespiegelt wird im
+	// VodNinjaWrapper, dann muss der Stream dafür nicht neu starten.
+	'mirror=0',
 	// 720p reicht für die Kacheln im Overlay, 1080p kostet deutlich mehr beim Kodieren
 	'quality=1',
 	'maxframerate=30',
@@ -38,8 +41,11 @@ function buildUrl(mode: 'push' | 'view', streamId: string, params: string[]): st
 	return `${BASE_URL}?${mode}=${encodeURIComponent(streamId)}&${params.join('&')}`;
 }
 
-export function pushUrl(streamId: string): string {
-	return buildUrl('push', streamId, PUSH_PARAMS);
+/// camera ist der Name der Kamera, leer für die Standardkamera. Ist sie nicht angeschlossen,
+/// nimmt VDO.Ninja eine andere.
+export function pushUrl(streamId: string, camera: string): string {
+	const cameraParams = camera ? [`videodevice=${encodeURIComponent(camera)}`] : [];
+	return buildUrl('push', streamId, [...PUSH_PARAMS, ...cameraParams]);
 }
 
 export function viewUrl(streamId: string): string {
