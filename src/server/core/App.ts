@@ -11,7 +11,11 @@ export class App {
 	public constructor() {
 		// Nach einem Verbindungsabbruch übernimmt der SessionManager den Spieler wieder.
 		// connectionStateRecovery ist deshalb nicht nötig.
-		this.webSocket = new Server<ClientToServerEvents, ServerToClientEvents, object, object>();
+		this.webSocket = new Server<ClientToServerEvents, ServerToClientEvents, object, object>({
+			// Hält die Verbindung auch ohne Spielaktionen offen. Viele Reverse Proxys schliessen
+			// eine WebSocket-Verbindung nach 60 Sekunden ohne Daten.
+			pingInterval: 10_000
+		});
 		this.gameServer = new GameServer(this.webSocket);
 	}
 

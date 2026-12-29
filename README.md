@@ -92,3 +92,4 @@ Registry:
 - `Dockerfile.Server`: der Spielserver mit Deno auf Port 3000 (`PORT`)
 
 Ein Reverse Proxy muss `/socket.io` an den Spielserver und alles andere an das Frontend leiten.
+Der Client verbindet sich nur über WebSocket, der Proxy muss WebSockets also durchlassen.

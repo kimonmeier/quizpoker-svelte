@@ -90,9 +90,14 @@ export class App {
 		this.client = io({
 			// Mit dem Token setzt der Server nach einem Abbruch oder Neuladen die Session fort
 			auth: (callback) => callback({ token: getSessionToken() }),
+			// Sofort ein WebSocket, ohne den Umweg über HTTP-Polling
+			transports: ['websocket'],
 			autoConnect: true,
 			reconnection: true,
-			reconnectionAttempts: 10000
+			reconnectionAttempts: 10000,
+			// Nach einem Abbruch schnell wieder verbinden, höchstens 2 statt 5 Sekunden Pause
+			reconnectionDelay: 500,
+			reconnectionDelayMax: 2000
 		});
 		this.registerHandlers(this.client);
 
@@ -107,14 +112,21 @@ export class App {
 		return this.client;
 	}
 
-	public async awaitConnection(timeout: number): Promise<boolean> {
-		let index = 0;
-		while (!this.client.connected && index < timeout) {
-			await new Promise((r) => setTimeout(r, 250));
-			index++;
+	/// Wartet höchstens timeoutMs auf die Verbindung und gibt zurück, ob sie steht
+	public awaitConnection(timeoutMs: number): Promise<boolean> {
+		if (this.client.connected) {
+			return Promise.resolve(true);
 		}
 
-		return this.client.connected;
+		return new Promise((resolve) => {
+			const finish = () => {
+				clearTimeout(timeout);
+				this.client.off('connect', finish);
+				resolve(this.client.connected);
+			};
+			const timeout = setTimeout(finish, timeoutMs);
+			this.client.on('connect', finish);
+		});
 	}
 
 	private registerHandlers(socket: AppSocket) {

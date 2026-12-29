@@ -16,6 +16,7 @@
 
 	/// So lange wartet der Login auf die Antwort des Servers
 	const LOGIN_TIMEOUT_MS = 5000;
+	const CONNECT_TIMEOUT_MS = 5000;
 	const CONNECTION_ERROR =
 		'Beim Verbinden mit dem Server ist ein Fehler aufgetreten, bitte versuche es erneut!';
 
@@ -95,7 +96,7 @@
 
 	async function openConnection(): Promise<boolean> {
 		App.getInstance().startApp();
-		return App.getInstance().awaitConnection(10);
+		return App.getInstance().awaitConnection(CONNECT_TIMEOUT_MS);
 	}
 
 	async function joinAsViewer(room: GameCode) {
